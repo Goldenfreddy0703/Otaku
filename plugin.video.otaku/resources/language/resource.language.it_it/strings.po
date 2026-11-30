@@ -795,7 +795,7 @@ msgstr "Abilita Real-Debrid..."
 
 msgctxt "#30193"
 msgid "Real-Debrid Username"
-msgstr "Nome Utenet Real-Debrid"
+msgstr "Nome Utente Real-Debrid"
 
 msgctxt "#30194"
 msgid "Real-Debrid Status"
