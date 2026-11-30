@@ -1119,7 +1119,7 @@ msgstr "Fanart"
 
 msgctxt "#30274"
 msgid "Show Changelog every update"
-msgstr "Mostra Changelog ead ogni aggiornamento"
+msgstr "Mostra Changelog ad ogni aggiornamento"
 
 msgctxt "#30275"
 msgid "Media Playback"
