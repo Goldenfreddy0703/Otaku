@@ -167,7 +167,7 @@ msgstr "Preferiti Anno Scorso"
 
 msgctxt "#30036"
 msgid "Favourites This Year"
-msgstr "Preferiti Questa Year"
+msgstr "Preferiti Quest'Anno"
 
 msgctxt "#30037"
 msgid "Favourites Last Season"
