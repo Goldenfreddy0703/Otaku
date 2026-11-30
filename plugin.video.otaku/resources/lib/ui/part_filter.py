@@ -296,6 +296,17 @@ def other_episode_titles(mal_id, episode):
     return out
 
 
+def split_cour_offset(mal_id, titles):
+    """Episodes before a split cour ("Part 2" / "2nd Cour" kept in the same TVDB season),
+    from the same lookup the providers search with, so "S01E17" or "[17]" for Part 2
+    episode 4 is accepted here as well. 0 when this is not a continuation."""
+    try:
+        from resources.lib.ui import utils
+        return int(utils.continuation_offset(mal_id, titles)[1] or 0)
+    except Exception:
+        return 0
+
+
 def _covers(named, words):
     """How much of an episode title's words a release names (0..1)."""
     return len(named & words) / float(len(words)) if words else 0.0
@@ -347,6 +358,7 @@ def apply(sources, mal_id, query, label='', episode=None):
     own_words = episode_title_words(mal_id, episode) if episode else set()
     other_words = other_episode_titles(mal_id, episode) if own_words else []
     offset = continuous_offset(mal_id) if episode else 0
+    cour = split_cour_offset(mal_id, all_titles) if episode else 0
     earlier = franchise_offset(mal_id) if episode else 0
     side = side_names(mal_id, titles) if episode else []
 
@@ -430,7 +442,7 @@ def apply(sources, mal_id, query, label='', episode=None):
         #     franchise ("[372]") we cannot check, so the release is kept.
         if episode is not None:
             ep = int(episode)
-            ok = {ep, ep + offset}
+            ok = {ep, ep + offset, ep + cour}
             brackets = {int(n) for n in BRACKET_EP.findall(name_of(s))}
             wrong = {n for n in brackets if n not in ok and (n < 100 or ep >= 100)}
             if brackets and not (brackets & ok) and wrong:
