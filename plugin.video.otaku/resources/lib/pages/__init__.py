@@ -169,7 +169,7 @@ class Sources(GetSources):
             self.progress = runtime / timeout * 100
 
         # keep only this part's releases (episode 6 of an earlier part has the same numbering)
-        if media_type != 'movie':
+        if media_type != 'movie' and control.getBool('general.partfilter'):
             # all named releases are checked together (torrents, hosters and the debrid cloud),
             # so a list with only wrong releases is compared with the others
             from resources.lib.ui import part_filter

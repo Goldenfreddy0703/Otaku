@@ -1976,3 +1976,11 @@ msgstr ""
 msgctxt "#30489"
 msgid "Pending watchlist updates synced: {}"
 msgstr ""
+
+msgctxt "#30490"
+msgid "Only show releases of the playing season part"
+msgstr ""
+
+msgctxt "#30491"
+msgid "For later parts of a show (Bleach: Thousand-Year Blood War - The Calamity), drop releases that belong to another part, another show or another episode, even when they are numbered like this episode. TV episodes only."
+msgstr ""

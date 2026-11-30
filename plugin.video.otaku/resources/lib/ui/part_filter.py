@@ -9,19 +9,26 @@ import re
 from resources.lib.ui import control, database
 
 EP_TITLE = re.compile(r'(?i)s\d{1,2}[ ._-]?e\d{1,4}[ ._-]+(.+)')
-TITLE_END = re.compile(r'(?i)[\[(]|\b(?:\d{3,4}p|4k|uhd|web|webrip|web-dl|bluray|bdrip|bd|hdtv|x26[45]|h\.?26[45]|hevc|avc|av1|aac|ddp?|flac|multi|dual|repack|proper|amzn|cr|dsnp|nf|jc|10bit|subbed|dubbed)\b')
+# where an episode title in a release name ends: brackets, or the first quality, source,
+# language or service tag ("S01E06 VOSTFR 1080p", "S01E06 ENG", "S01E06 HULU")
+TITLE_END = re.compile(
+    r'(?i)[\[(]|\b(?:\d{3,4}p|4k|uhd|sd|hd|web|webrip|web-dl|webdl|bluray|blu-ray|bdrip|bd|bdremux'
+    r'|remux|hdtv|dvdrip|dvd|x26[45]|h\.?26[45]|hevc|avc|av1|xvid|aac|ac3|eac3|ddp?|dts|opus|flac'
+    r'|multi|multisub|multi-sub|dual|dual-audio|repack|proper|uncensored|uncut|amzn|amazon|cr'
+    r'|crunchyroll|dsnp|disney|nf|netflix|hulu|hidive|funi|funimation|adn|bilibili|bili|baha'
+    r'|iqiyi|abema|jc|10bit|8bit|hdr|subbed|dubbed|sub|subs|dub|raw|vostfr|vosten|vf|vff|vfq'
+    r'|subfrench|french|truefrench|eng|english|jpn|jap|japanese|ita|spa|esp|ger|deu|por|rus'
+    r'|ara|chi|kor|mkv|mp4|avi)\b')
 SMALL_WORDS = {'the', 'and', 'for', 'part', 'episode', 'final'}
 # entries that are parts of the series itself; movies, specials, recaps and OVAs are not
 SERIES_TYPES = ('TV', 'ONA', 'UNKNOWN', None)
+# "[07]" / "[05v2]": the episode number Chinese and some Japanese groups put in brackets
+BRACKET_EP = re.compile(r'\[(\d{1,3})(?:v\d)?\]')
+PART_NO = re.compile(r'(?i)(?:^|[^a-z])(?:part|cour)[ ._-]?(\d{1,2})(?!\d)')
 
 
 def _is_part(row):
     return str(row.get('thetvdb_season')) != '0' and row.get('anime_media_type') in SERIES_TYPES
-# Chinese subtitles burned into the picture ([CHS] / [CHT] / [GB] / [BIG5] / 简繁)
-CHINESE_HARDSUB = re.compile(r'(?i)\[(?:chs|cht|gb|big5|chs_jp|cht_jp|chs&cht)\]|[简繁]')
-# "[07]" / "[05v2]": the episode number Chinese and some Japanese groups put in brackets
-BRACKET_EP = re.compile(r'\[(\d{1,3})(?:v\d)?\]')
-PART_NO = re.compile(r'(?i)(?:^|[^a-z])(?:part|cour)[ ._-]?(\d{1,2})(?!\d)')
 
 
 def _flat(text):
@@ -181,21 +188,117 @@ def show_words(titles):
 NAMED_NUMBER = re.compile(r'(?i)(?:\s-\s?|\be|\bep\.?\s?|\s)(\d{2,3})(?:v\d)?(?=[\s\[(._]|$)')
 
 
-def wants_chinese():
-    """True when Chinese is one of the viewer's subtitle languages in Kodi (Settings ->
-    Player -> Language), so Chinese burned-in subtitles are welcome rather than in the way."""
+def known_titles(mal_id, query=''):
+    """Every name the show goes by: the search query's titles, Otaku's own names for it
+    (English, romaji, the one the viewer prefers), AniList synonyms ("DanMachi"), the
+    mappings title and AniZip's titles. Releases use any of these."""
+    titles = list(titles_from_query(query))
     try:
-        import json
-        import xbmc
-        q = {'jsonrpc': '2.0', 'id': 1, 'method': 'Settings.GetSettingValue',
-             'params': {'setting': 'subtitles.languages'}}
-        langs = json.loads(xbmc.executeJSONRPC(json.dumps(q))).get('result', {}).get('value') or []
-        q['params']['setting'] = 'locale.subtitlelanguage'
-        langs.append(json.loads(xbmc.executeJSONRPC(json.dumps(q))).get('result', {}).get('value') or '')
+        row = database.get_show(mal_id)
+        meta = pickle.loads(row['kodi_meta']) if row and row.get('kodi_meta') else {}
     except Exception:
+        meta = {}
+    for key in ('name', 'ename', 'title_userPreferred'):
+        titles.append(meta.get(key))
+    titles += list(meta.get('synonyms') or [])
+    try:
+        titles.append((database.get_mappings(mal_id, 'mal_id') or {}).get('mal_title'))
+    except Exception:
+        pass
+    try:
+        from resources.lib.ui import utils
+        titles += list(utils.get_anizip_summary(mal_id).get('titles') or [])
+    except Exception:
+        pass
+    seen, out = set(), []
+    for t in titles:
+        t = str(t or '').strip()
+        if t and t.lower() not in seen:
+            seen.add(t.lower())
+            out.append(t)
+    return out
+
+
+def short_names(titles):
+    """Titles too short for show_words that releases still use as they are: "86", "K",
+    "Mob". Matched only as a whole word of a release name."""
+    out = set()
+    for t in titles:
+        flat = _flat(t)
+        if flat and len(flat) <= 3 and t.isascii():
+            out.add(flat)
+    return out
+
+
+def _has_token(name, token):
+    return re.search(r'(?<![a-z0-9])' + re.escape(token) + r'(?![a-z0-9])', (name or '').lower()) is not None
+
+
+def base_is_another_show(mal_id, titles):
+    """True when the series name before the subtitle ("Bleach" of "Bleach: Thousand-Year
+    Blood War") is itself another show in the mappings, so a release that only says
+    "Bleach" can be that show. False for Frieren, whose English title only adds a
+    subtitle to a name no other entry has."""
+    bases = {t.split(':', 1)[0].strip() for t in titles if ':' in t}
+    bases = {b for b in bases if len(_flat(b)) >= 3}
+    if not bases:
         return False
-    return any('chinese' in str(l).lower() or str(l).lower().startswith(('zh', 'chi', 'zho'))
-               for l in langs)
+    try:
+        with database.SQL(control.mappingDB) as cur:
+            for b in bases:
+                cur.execute('SELECT mal_id, mal_title, thetvdb_season, anime_media_type FROM anime '
+                            'WHERE mal_title LIKE ? AND mal_id != ?', (b, mal_id))
+                if any(_flat(r.get('mal_title')) == _flat(b) for r in cur.fetchall()):
+                    return True
+    except Exception:
+        return True  # cannot tell: keep the old behaviour
+    return False
+
+
+def sibling_ids(mal_id):
+    """mal_ids of the other parts of the same series (Bleach TYBW parts 1-3 for part 4)."""
+    try:
+        with database.SQL(control.mappingDB) as cur:
+            cur.execute('SELECT mal_title FROM anime WHERE mal_id=?', (mal_id,))
+            base = ((cur.fetchone() or {}).get('mal_title') or '').split(' - ')[0]
+            if not base:
+                return []
+            cur.execute("SELECT mal_id, thetvdb_season, anime_media_type FROM anime "
+                        "WHERE (mal_title=? OR mal_title LIKE ?) AND mal_id != ?",
+                        (base, base + ' - %', mal_id))
+            return [r['mal_id'] for r in cur.fetchall() if _is_part(r)]
+    except Exception:
+        return []
+
+
+def other_episode_titles(mal_id, episode):
+    """Word sets of the other episode titles Otaku knows for this part and its sibling
+    parts (only those already in its database: nothing is fetched)."""
+    out = []
+    for mid in [mal_id] + sibling_ids(mal_id):
+        try:
+            rows = database.get_episode_list(mid) or []
+        except Exception:
+            continue
+        for row in rows:
+            if mid == mal_id and str(row.get('number')) == str(episode):
+                continue
+            try:
+                meta = pickle.loads(row['kodi_meta']) if row.get('kodi_meta') else {}
+            except Exception:
+                continue
+            title = (meta.get('info') or {}).get('title') or meta.get('title') or ''
+            if re.search(r'(?i)(?:^|\s)(?:episode|ep)\s*\d+\s*$', title):
+                continue
+            words = _words(title)
+            if words:
+                out.append(words)
+    return out
+
+
+def _covers(named, words):
+    """How much of an episode title's words a release names (0..1)."""
+    return len(named & words) / float(len(words)) if words else 0.0
 
 
 def _words(text):
@@ -212,8 +315,8 @@ def episode_title_words(mal_id, episode):
     except Exception as e:
         control.log(f'Part filter: episode title not found: {e}', 'warning')
         return set()
-    if re.search(r'(?i)(?:^|\s)(?:episode|ep)\s*\d+\s*$', title):
-        return set()  # a placeholder ("Episode 6"), not a title
+    if not title or re.search(r'(?i)(?:^|\s)(?:episode|ep)\s*\d+\s*$', title):
+        return set()  # none, or a placeholder ("Episode 6"), not a title
     words = _words(title)
     control.log(f'Part filter: episode {episode} is "{title}"', 'info')
     return words
@@ -236,12 +339,13 @@ def apply(sources, mal_id, query, label='', episode=None):
         return sources
     number, own, others = part_info(mal_id)
     titles = titles_from_query(query)
+    all_titles = known_titles(mal_id, query)
 
     def name_of(s):
         return s.get('release_title') or s.get('name') or ''
 
     own_words = episode_title_words(mal_id, episode) if episode else set()
-    drop_chinese = not wants_chinese()
+    other_words = other_episode_titles(mal_id, episode) if own_words else []
     offset = continuous_offset(mal_id) if episode else 0
     earlier = franchise_offset(mal_id) if episode else 0
     side = side_names(mal_id, titles) if episode else []
@@ -249,11 +353,16 @@ def apply(sources, mal_id, query, label='', episode=None):
     # 0. names another show altogether ("Jack-of-All-Trades, Party of None 01" while playing
     #    Gintama°): a provider's ID mix-up or a loose match. Only when some releases do name
     #    the show, and never for names in other scripts (銀魂), which these words cannot check.
-    words = show_words(titles)
-    if words:
+    #    Every title the show goes by counts ("danmachi5 - 03"), and short ones ("86 - 03")
+    #    as whole words.
+    words = show_words(all_titles)
+    shorts = short_names(all_titles)
+    if words or shorts:
         def names_show(s):
             n = name_of(s)
-            return not _flat(n) or not n.isascii() or any(w in _flat(n) for w in words)
+            flat = _flat(n)
+            return (not flat or not n.isascii() or any(w in flat for w in words)
+                    or any(_has_token(n, t) for t in shorts))
         named = [s for s in sources if names_show(s)]
         if named and len(named) != len(sources):
             control.log(f'Part filter{label}: {len(sources) - len(named)} releases of other '
@@ -263,7 +372,6 @@ def apply(sources, mal_id, query, label='', episode=None):
     own_count = episode_count(mal_id) if episode else 0
     kept = []
     dropped = 0
-    hardsub = 0
     renumbered = 0
     for s in sources:
         flat = _flat(name_of(s))
@@ -316,11 +424,6 @@ def apply(sources, mal_id, query, label='', episode=None):
         if any(o in flat for o in others) and not (own and own in flat):
             dropped += 1
             continue
-        # 1b. Chinese subtitles burned into the picture: they cannot be turned off, so drop
-        #     them unless Chinese is one of the viewer's subtitle languages
-        if drop_chinese and CHINESE_HARDSUB.search(name_of(s)):
-            hardsub += 1
-            continue
         # 1c. "[07]" while playing episode 6 (the episode filter misses this numbering).
         #     Accepted: the episode, its number counted on from the earlier parts ("[46]"),
         #     and any number of 100 or more for a short show: that is a count over the whole
@@ -346,35 +449,44 @@ def apply(sources, mal_id, query, label='', episode=None):
         if number and nums and number not in nums:
             dropped += 1
             continue
-        # 3. names an episode title, and it is another episode's ("S01E06.The.Fire" is part 1's
-        #    episode 6; part 4's episode 6 is "The End")
-        if own_words:
+        # 3. names the title of another episode Otaku knows, of this part or another one
+        #    ("S01E06.The.Fire" is part 1's episode 6; part 4's episode 6 is "The End").
+        #    Words that match no known title are kept: they may be tags we do not know.
+        if own_words and other_words:
             named = release_episode_words(name_of(s))
-            if named and not (named & own_words):
-                dropped += 1
-                continue
+            if named:
+                mine = _covers(named, own_words)
+                best = max(_covers(named, w) for w in other_words)
+                if best >= 0.5 and best > mine:
+                    dropped += 1
+                    continue
         kept.append(s)
     if dropped:
         control.log(f'Part filter{label}: {dropped} releases of other parts or episodes dropped', 'info')
     if renumbered:
         control.log(f'Part filter{label}: {renumbered} batches numbered over the whole show, '
                     f'file choice moved to that numbering', 'info')
-    if hardsub:
-        control.log(f'Part filter{label}: {hardsub} releases with burned-in Chinese subtitles dropped', 'info')
 
     # 4. when some releases carry the series subtitle ("Thousand-Year Blood War"), drop the
-    #    ones that only say "Bleach" (the original show). Never removes everything.
+    #    ones that only say "Bleach" (the original show). Only when that bare name is
+    #    another show in the mappings, and never for a release that names the show by one
+    #    of its other titles ("Sousou no Frieren" for "Frieren: Beyond Journey's End").
+    #    Never removes everything.
     toks = set()
     for t in titles:
         if ':' in t:
             sub = t.split(':', 1)[1].split(' - ')[0]
             toks.update(tok for tok in re.findall(r'[a-z0-9]+', sub.lower()) if len(tok) >= 4)
-    if toks:
+    if toks and base_is_another_show(mal_id, titles):
+        bases = {_flat(t.split(':', 1)[0]) for t in all_titles if ':' in t}
+        alts = {f for f in (_flat(t) for t in all_titles) if len(f) >= 6 and f not in bases
+                and not any(f in b for b in bases)}
         need = min(2, len(toks))
         # this part's own name ("Kashin Tan") counts as well as the series subtitle
         named = [s for s in kept if not _flat(name_of(s))
                  or (own and own in _flat(name_of(s)))
-                 or sum(1 for tok in toks if tok in _flat(name_of(s))) >= need]
+                 or sum(1 for tok in toks if tok in _flat(name_of(s))) >= need
+                 or any(a in _flat(name_of(s)) for a in alts)]
         if named and len(named) != len(kept):
             control.log(f'Part filter{label}: {len(kept) - len(named)} releases without the series '
                         f'subtitle dropped', 'info')

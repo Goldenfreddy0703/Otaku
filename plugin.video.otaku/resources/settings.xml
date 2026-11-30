@@ -1757,6 +1757,11 @@
 					</dependencies>
 					<control type="toggle"/>
 				</setting>
+				<setting id="general.partfilter" type="boolean" label="30490" help="30491">
+					<level>0</level>
+					<default>true</default>
+					<control type="toggle"/>
+				</setting>
 			</group>
 
 			<!-- Sort Sourcing -->
