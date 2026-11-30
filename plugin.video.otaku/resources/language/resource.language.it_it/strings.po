@@ -867,7 +867,7 @@ msgstr "Abilita Premiumize..."
 
 msgctxt "#30211"
 msgid "Premiumize Username"
-msgstr "Nome Utenet Premiumize"
+msgstr "Nome Utente Premiumize"
 
 msgctxt "#30212"
 msgid "Premiumize Status"
