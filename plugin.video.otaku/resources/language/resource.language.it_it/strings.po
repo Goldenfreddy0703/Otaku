@@ -1607,7 +1607,7 @@ msgstr "Configura Script Trakt"
 
 msgctxt "#30396"
 msgid "Install Trakt Script"
-msgstr "Install Script Trakt"
+msgstr "Installa Script Trakt"
 
 msgctxt "#30397"
 msgid "Skip UnCached Sources (Real-Debrid, AllDebrid, Debrid-Link)"
