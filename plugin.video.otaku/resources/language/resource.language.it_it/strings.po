@@ -407,7 +407,7 @@ msgstr "[B]Dopo aver autorizzato, copia e incolla il token qui sotto.[/B]"
 
 msgctxt "#30096"
 msgid "[B]*Note: If using addon on Amazon Fire TV Stick/Android TV Box, you can copy & paste text using a Kodi remote app like [COLOR limegreen]Kore[/COLOR] or [COLOR limegreen]Yatse[/COLOR][/B]"
-msgstr "[B]*Nota: Se stai utilizzando l'addon su un Amazon Fire Tv Stick/Android Tv Box, puoi copiare e incollare il testo usando un app telecomando remoto come [COLOR limegreen]Kore[/COLOR] or [COLOR limegreen]Yatse[/COLOR][/B]"
+msgstr "[B]*Nota: Se stai utilizzando l'addon su un Amazon Fire Tv Stick/Android Tv Box, puoi copiare e incollare il testo usando un app telecomando remoto come [COLOR limegreen]Kore[/COLOR] o [COLOR limegreen]Yatse[/COLOR][/B]"
 
 msgctxt "#30097"
 msgid "Providers"
