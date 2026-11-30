@@ -1976,3 +1976,7 @@ msgstr ""
 msgctxt "#30489"
 msgid "Pending watchlist updates synced: {}"
 msgstr ""
+
+msgctxt "#30490"
+msgid "AnimeWorld"
+msgstr ""
