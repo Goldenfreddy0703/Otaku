@@ -647,7 +647,7 @@ msgstr "Tipo Fonte"
 
 msgctxt "#30156"
 msgid "Sort Sourcing"
-msgstr "Oridina Fonte"
+msgstr "Ordina Fonte"
 
 msgctxt "#30157"
 msgid "Scrape UnCached Sources"
