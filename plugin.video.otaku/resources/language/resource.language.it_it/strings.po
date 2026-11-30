@@ -163,7 +163,7 @@ msgstr "Più votati di sempre"
 
 msgctxt "#30035"
 msgid "Favourites Last Year"
-msgstr "Preferiti Ultimo Year"
+msgstr "Preferiti Anno Scorso"
 
 msgctxt "#30036"
 msgid "Favourites This Year"
