@@ -475,7 +475,7 @@ msgstr "Prendi i Dati dell'Episodio dalla Watchlist"
 
 msgctxt "#30113"
 msgid "Hide Episode Info and Plot"
-msgstr "Nascondi Informazion e Trama Episodio"
+msgstr "Nascondi Informazioni e Trama Episodio"
 
 msgctxt "#30114"
 msgid "Show Empty Episode Meta"
