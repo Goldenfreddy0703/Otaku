@@ -1547,7 +1547,7 @@ msgstr "Esegui Tutte le Fonti UnCached in Secondo Piano"
 
 msgctxt "#30381"
 msgid "Auto-Delete Torrents"
-msgstr "Auto-Elimima Torrents"
+msgstr "Auto-Elimina Torrents"
 
 msgctxt "#30382"
 msgid "Store resolved items in cloud"
