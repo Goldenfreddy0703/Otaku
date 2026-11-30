@@ -1579,7 +1579,7 @@ msgstr "Cambia Tipo Vista per il Menu Principale. Nota: Questo disabiliterà tra
 
 msgctxt "#30389"
 msgid "Configure Embed Servers"
-msgstr "Configure Server Integrati"
+msgstr "Configura Server Integrati"
 
 msgctxt "#30390"
 msgid "Replace Anilist Posters with Mal Posters"
