@@ -1715,7 +1715,7 @@ msgstr "Abilita SmartPlay"
 
 msgctxt "#30423"
 msgid "Play smarter: manually select a source once and let Smart Play auto-play the rest using that source."
-msgstr "Riproduci Smart: seleziona manualmente una fonte e lascia la riproduzione del resto usanto quella fonte"
+msgstr "Riproduci Smart: seleziona manualmente una fonte e lascia la riproduzione del resto usando quella fonte"
 
 msgctxt "#30424"
 msgid "Enable Automatic Intro Skip"
