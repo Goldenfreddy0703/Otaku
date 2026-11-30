@@ -1151,7 +1151,7 @@ msgstr "Miscellaneous"
 
 msgctxt "#30282"
 msgid "Force view types on menus"
-msgstr "Forza tpi vista nei menu"
+msgstr "Forza tipi vista nei menu"
 
 msgctxt "#30283"
 msgid "Scraping"
