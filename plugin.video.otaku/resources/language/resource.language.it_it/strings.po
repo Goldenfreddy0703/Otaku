@@ -1203,7 +1203,7 @@ msgstr "Nascondi BATCH Items"
 
 msgctxt "#30295"
 msgid "Use Kodi's Preferred Language Settings"
-msgstr "Usa le Impostazioni Preferite di Linga di Kodi"
+msgstr "Usa le Impostazioni Preferite di Lingua di Kodi"
 
 msgctxt "#30296"
 msgid "Preferred Audio Playback"
