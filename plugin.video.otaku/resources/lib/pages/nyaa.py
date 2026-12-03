@@ -222,6 +222,7 @@ class Sources(BrowserBase):
                 mapfunc2 = partial(self.parse_nyaa_view, episode=episode_zfill, cached=False)
                 all_results += utils.parallel_process(uncashed_list, mapfunc2)
             return all_results
+        return []
 
     def process_nyaa_movie(self, url, params, mal_id):
         response = client.get(url, params=params)
@@ -265,6 +266,7 @@ class Sources(BrowserBase):
                 mapfunc2 = partial(self.parse_nyaa_view, episode=1, cached=False)
                 all_results += utils.parallel_process(uncashed_list, mapfunc2)
             return all_results
+        return []
 
     @staticmethod
     def parse_nyaa_view(res, episode, cached=True):
