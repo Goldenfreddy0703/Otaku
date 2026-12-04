@@ -1,3 +1,20 @@
+Changelog v5.3.5 (2026-12-04):
+- Italian: full it_it translation (SpartanLoco91)
+- AnimeWorld: new Italian stream provider (SpartanLoco91)
+- Source select: default source view setting and provider sorting in the get-sources dialog (Iordanis Petkakis)
+- Source search: query providers with alternate titles; match split-cour and roman-numeral sequels (Part 2, III, etc.)
+- Source search: fix wrong stored season filtering out sequels; fix Nyaa sending a literal None season query
+- Nyaa: no crash when a request fails; return no sources instead of erroring on empty responses
+- AnimeTosho: moved to animetosho.net; skip AniDB lookup when no AniDB ID is mapped
+- Watchlist: retry failed sync updates instead of dropping them; prefer Kitsu ID lookup before mapping services
+- Watchlist: AniList updates for shows mapping services do not know; backfill IDs from AniZip when absent from mappings.db
+- TMDbHelper: correct season and episode when playing through the addon (Lukullus2)
+- Movies: fix playback crash when storing AniList synonyms
+- Artwork: leave clearlogo unset when a show has none so skins use the title instead of a random icons asset (M3gal0maniac)
+- Player: compare embedded subtitle track languages as ISO 639-2 for more reliable auto-select
+- Easynews: strip colon characters from search queries
+- Service: only replace mappings.db after a valid download; 60s timeout; failed refresh retries on next start instead of waiting weeks
+
 Changelog v5.3.4 (2026-10-18):
 - Otaku browser: fixed Airing Last, This, and Next season tabs (season query casing for the metadata API)
 - AnimePahe: fail soft when the search API returns no data; fixed invalid-JSON exception handling
