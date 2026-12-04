@@ -183,7 +183,7 @@ msgstr "Preferiti di sempre"
 
 msgctxt "#30040"
 msgid "Multi Select..."
-msgstr "Multi Select..."
+msgstr "Selezione Multipla..."
 
 msgctxt "#30041"
 msgid "Action"
@@ -1595,7 +1595,7 @@ msgstr "Trakt"
 
 msgctxt "#30393"
 msgid "Enable Trakt Scrobbling"
-msgstr "Abilita Sbavatura Trakt"
+msgstr "Abilita Sincronizzazione Trakt"
 
 msgctxt "#30394"
 msgid "Note: Will only scrobble certain animes that support trakt."
