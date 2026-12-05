@@ -500,7 +500,7 @@ def filter_sources(provider, torrent_list, mal_id, season=None, episode=None, pa
     control.log(
         f"Filter {provider}: kept {len(filtered)}/{len(torrent_list)} "
         f"(dropped season={stats['season']} episode={stats['episode']} part={stats['part']}) "
-        f"season={season} source={season_source} episode={episode} absolute={absolute_episode}")
+        f"season={season} alt={alt_season} source={season_source} episode={episode} absolute={absolute_episode}")
     return filtered
 
 
@@ -693,7 +693,7 @@ def _filter_pass(provider, torrent_list, season, episode, part, absolute_episode
             if season_nums:
                 try:
                     req_season = int(season)
-                    if req_season not in season_nums and (not alt_season or int(alt_season) not in season_nums):
+                    if req_season not in season_nums and alt_season not in season_nums:
                         valid = False
                         stats['season'] += 1
                 except (ValueError, TypeError):
