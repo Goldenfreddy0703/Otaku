@@ -17,6 +17,8 @@ class DebridLink:
         self.OauthTimeout = 0
         self.OauthTotalTimeout = 0
         self.dialog = None
+        if self.refresh and time.time() > control.getInt('debridlink.expiry') - 600:
+            self.refreshToken()
 
     def headers(self):
         return {'User-Agent': self.USER_AGENT, 'Authorization': f"Bearer {self.token}"}
@@ -153,7 +155,7 @@ class DebridLink:
         If the torrent cannot be selected, returns (None, None, None).
         """
         magnet_data = self.addMagnet(magnet)
-        if not magnet_data or not magnet_data['id']:
+        if not magnet_data or not magnet_data.get('id'):
             control.log('Debrid-Link: could not add magnet', 'warning')
             return None, None, None
         status = magnet_data.get('downloadPercent') == 100

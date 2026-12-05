@@ -20,6 +20,9 @@ class RealDebrid:
         self.OauthUrl = 'https://api.real-debrid.com/oauth/v2'
         self.BaseUrl = "https://api.real-debrid.com/rest/1.0"
         self.dialog = None
+        # Tokens only last about an hour; refresh here too so a long-running Kodi doesn't fail every request
+        if self.refresh and time.time() > control.getInt('realdebrid.expiry') - 600:
+            self.refreshToken()
 
     def headers(self):
         return {'Authorization': f"Bearer {self.token}"}
@@ -176,13 +179,6 @@ class RealDebrid:
         response = client.post(f'{self.BaseUrl}/torrents/addMagnet', headers=self.headers(), data=postData)
         if response and response.ok:
             return response.json()
-        reason = ''
-        try:
-            error = response.json() if response is not None else {}
-            reason = f" ({error.get('error')} / {error.get('error_code')})" if error.get('error') else ''
-        except Exception:
-            pass
-        control.log(f'Real-Debrid: addMagnet failed{reason}', 'warning')
         return None
 
     def list_torrents(self):
