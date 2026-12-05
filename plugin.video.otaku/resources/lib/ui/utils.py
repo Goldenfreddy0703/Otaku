@@ -364,13 +364,19 @@ def get_source_context(mal_id, kodi_meta, stored_season, episode):
     if stored_season and stored_season != season and source != 'default':
         control.log(f'Correcting stored season {stored_season} -> {season} for {mal_id} ({source})')
         database.update_show_season(mal_id, season)
-    return season, {
+    hints = {
         'titles': titles,
         'season_source': source,
         'absolute_episode': int(episode) + offset if offset else None,
         'season_episode': season_episode,
         'tvdb_id': summary.get('tvdb_id'),
     }
+    if source in ('mapping', 'anizip'):
+        # TVDB can keep every part in season 1 while releases say "3rd Season"
+        title_season, title_source = _parse_season(titles)
+        if title_source == 'title' and title_season != season:
+            hints['alt_season'] = title_season
+    return season, hints
 
 
 # ═══════════════════════════════════════════════════════════════════════════
