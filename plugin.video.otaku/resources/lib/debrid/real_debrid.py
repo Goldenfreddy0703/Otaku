@@ -176,6 +176,13 @@ class RealDebrid:
         response = client.post(f'{self.BaseUrl}/torrents/addMagnet', headers=self.headers(), data=postData)
         if response and response.ok:
             return response.json()
+        reason = ''
+        try:
+            error = response.json() if response is not None else {}
+            reason = f" ({error.get('error')} / {error.get('error_code')})" if error.get('error') else ''
+        except Exception:
+            pass
+        control.log(f'Real-Debrid: addMagnet failed{reason}', 'warning')
         return None
 
     def list_torrents(self):
@@ -262,11 +269,11 @@ class RealDebrid:
         """
         magnet_data = self.addMagnet(magnet)
         if not magnet_data or 'id' not in magnet_data:
-            control.ok_dialog(control.ADDON_NAME, "BAD LINK")
+            control.log('Real-Debrid: could not add magnet', 'warning')
             return None, None, None
         if not self.torrentSelect(magnet_data['id']):
             self.deleteTorrent(magnet_data['id'])
-            control.ok_dialog(control.ADDON_NAME, "BAD LINK")
+            control.log('Real-Debrid: could not select files for magnet', 'warning')
             return None, None, None
         torrent_id = magnet_data['id']
         torrent_info = self.torrentInfo(torrent_id)
@@ -284,16 +291,17 @@ class RealDebrid:
         magnet = source['magnet']
         magnet_data = self.addMagnet(magnet)
         if not magnet_data or 'id' not in magnet_data:
-            control.ok_dialog(control.ADDON_NAME, "BAD LINK")
+            control.log('Real-Debrid: could not add magnet', 'warning')
             if runinforground:
                 control.progressDialog.close()
             return None
 
         if not self.torrentSelect(magnet_data['id']):
             self.deleteTorrent(magnet_data['id'])
-            control.ok_dialog(control.ADDON_NAME, "BAD LINK")
-            if runinbackground:
-                return
+            control.log('Real-Debrid: could not select files for magnet', 'warning')
+            if runinforground:
+                control.progressDialog.close()
+            return None
 
         torrent_id = magnet_data['id']
         torrent_info = self.torrentInfo(torrent_id)

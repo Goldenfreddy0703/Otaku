@@ -63,6 +63,7 @@ class Resolver(BaseWindow):
         self.silent = actionArgs.get('silent')
         self.params = actionArgs.get('params', {})
         self.abort = False
+        self._bad_link_notified = False
 
         # if self.season:
         #     control.setStr('resolve_season', str(self.season))
@@ -122,6 +123,7 @@ class Resolver(BaseWindow):
 
     def resolve(self, sources):
         """Optimized resolve with reduced property updates"""
+        self._bad_link_notified = False
         for i in sources:
             self.return_data['source'] = i
             if self.canceled:
@@ -411,7 +413,10 @@ class Resolver(BaseWindow):
             torrent_status = api.get_torrent_status(source['magnet'])
             # torrent_status returns (torrent_id, status, torrent_info)
             if torrent_status is None or torrent_status[0] is None:
-                # Torrent selection failed.
+                # Torrent selection failed: one non-blocking notice per resolve run.
+                if not self._bad_link_notified:
+                    self._bad_link_notified = True
+                    control.notify(control.ADDON_NAME, f"{source['debrid_provider']} couldn't add that torrent - check your account")
                 return
 
             torrent_id, status, torrent_info = torrent_status
