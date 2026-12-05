@@ -68,6 +68,7 @@ class MalBrowser(BrowserBase):
         return ''
 
     def process_mal_view(self, res, base_plugin_url, page):
+        res = res or {}
         data = res.get('data') or []
         get_meta.collect_meta(data)
         mapfunc = partial(self.base_mal_view, completed=self.open_completed())
@@ -194,7 +195,7 @@ class MalBrowser(BrowserBase):
         self._apply_anime_type_params(params, format)
         self._apply_content_filters(params)
         mal_res = database.get(self.get_base_res, 24, f"{self._BASE_URL}/anime", params)
-        if relax_on_empty and not mal_res.get('data'):
+        if relax_on_empty and not (mal_res or {}).get('data'):
             # Jikan interprets multiple genres as strict AND; retry ranked pages without it.
             genres = params.get('genres')
             if isinstance(genres, str) and ',' in genres:
@@ -285,6 +286,8 @@ class MalBrowser(BrowserBase):
 
     def get_recommendations(self, mal_id, page):
         recommendations = database.get(self.get_base_res, 24, f'{self._BASE_URL}/anime/{mal_id}/recommendations')
+        if not recommendations:
+            return []
         get_meta.collect_meta(recommendations['data'])
 
         recommendation_res = []
@@ -304,6 +307,8 @@ class MalBrowser(BrowserBase):
 
     def get_relations(self, mal_id):
         relations = database.get(self.get_base_res, 24, f'{self._BASE_URL}/anime/{mal_id}/relations')
+        if not relations:
+            return []
         meta_ids = [{'mal_id': entry['mal_id']} for relation in relations['data'] for entry in relation['entry']]
         get_meta.collect_meta(meta_ids)
 
@@ -534,7 +539,9 @@ class MalBrowser(BrowserBase):
     def get_genres(self, page, format):
         res = database.get(self.get_base_res, 24, f'{self._BASE_URL}/genres/anime')
 
-        genre = res['data']
+        genre = (res or {}).get('data')
+        if not genre:
+            return []
         genres_list = [x['name'] for x in genre]
         multiselect = control.multiselect_dialog(control.lang(30040), genres_list, preselect=[])
         if not multiselect:
@@ -717,7 +724,9 @@ class MalBrowser(BrowserBase):
     def update_genre_settings(self):
         res = database.get(self.get_base_res, 24, f'{self._BASE_URL}/genres/anime')
 
-        genre = res['data']
+        genre = (res or {}).get('data')
+        if not genre:
+            return []
         genres_list = [x['name'] for x in genre]
 
         multiselect = control.multiselect_dialog(control.lang(30040), genres_list, preselect=[])

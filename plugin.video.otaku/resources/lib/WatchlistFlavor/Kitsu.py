@@ -800,7 +800,11 @@ class KitsuWLF(WatchlistFlavorBase):
             return False
 
         r = self.get_library_entries(kitsu_id)
-        if len(r['data']) == 0:
+        entries = r.get('data')
+        if entries is None:
+            control.log(f'Kitsu: library entry lookup failed for Kitsu ID {kitsu_id}, update not sent', level='warning')
+            return False
+        if not entries:
             data = {
                 "data": {
                     "type": "libraryEntries",
@@ -827,7 +831,7 @@ class KitsuWLF(WatchlistFlavorBase):
             if r and r.ok:
                 clear_watchlist_cache(self._NAME)  # Clear all statuses since item moved
             return r and r.ok
-        animeid = int(r['data'][0]['id'])
+        animeid = int(entries[0]['id'])
         data = {
             'data': {
                 'id': animeid,
@@ -849,7 +853,11 @@ class KitsuWLF(WatchlistFlavorBase):
             return False
 
         r = self.get_library_entries(kitsu_id)
-        if len(r['data']) == 0:
+        entries = r.get('data')
+        if entries is None:
+            control.log(f'Kitsu: library entry lookup failed for Kitsu ID {kitsu_id}, update not sent', level='warning')
+            return False
+        if not entries:
             data = {
                 "data": {
                     "type": "libraryEntries",
@@ -878,7 +886,7 @@ class KitsuWLF(WatchlistFlavorBase):
                 clear_watchlist_cache(self._NAME)  # Clear cache to reflect progress
             return r and r.ok
 
-        animeid = int(r['data'][0]['id'])
+        animeid = int(entries[0]['id'])
 
         data = {
             'data': {
@@ -905,7 +913,11 @@ class KitsuWLF(WatchlistFlavorBase):
         if score == 0:
             score = None
         r = self.get_library_entries(kitsu_id)
-        if len(r['data']) == 0:
+        entries = r.get('data')
+        if entries is None:
+            control.log(f'Kitsu: library entry lookup failed for Kitsu ID {kitsu_id}, update not sent', level='warning')
+            return False
+        if not entries:
             data = {
                 "data": {
                     "type": "libraryEntries",
@@ -933,7 +945,7 @@ class KitsuWLF(WatchlistFlavorBase):
                 clear_watchlist_cache(self._NAME)  # Clear cache to reflect score
             return r and r.ok
 
-        animeid = int(r['data'][0]['id'])
+        animeid = int(entries[0]['id'])
         data = {
             'data': {
                 'id': animeid,
@@ -955,9 +967,12 @@ class KitsuWLF(WatchlistFlavorBase):
             return False
 
         r = self.get_library_entries(kitsu_id)
-        data = r['data']
-        if data:
-            animeid = data[0]['id']
+        entries = r.get('data')
+        if entries is None:
+            control.log(f'Kitsu: library entry lookup failed for Kitsu ID {kitsu_id}, update not sent', level='warning')
+            return False
+        if entries:
+            animeid = entries[0]['id']
         else:
             return True
 
