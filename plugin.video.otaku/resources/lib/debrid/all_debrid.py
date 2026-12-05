@@ -298,6 +298,8 @@ class AllDebrid:
 
                 if not selected_file or not selected_file['path']:
                     self.delete_magnet(magnet_id)
+                    if runinforground:
+                        control.progressDialog.close()
                     return
 
                 stream_link = self.resolve_hoster(selected_file['link'])

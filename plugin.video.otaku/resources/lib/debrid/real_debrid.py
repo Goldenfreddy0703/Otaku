@@ -343,6 +343,8 @@ class RealDebrid:
 
             if not best_match or not best_match['path']:
                 self.deleteTorrent(torrent_id)
+                if runinforground:
+                    control.progressDialog.close()
                 return
 
             for f_index, torrent_file in enumerate(torrent_files):

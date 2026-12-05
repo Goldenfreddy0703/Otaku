@@ -415,7 +415,7 @@ class Resolver(BaseWindow):
                 # Torrent selection failed: one non-blocking notice per resolve run.
                 if not self._bad_link_notified:
                     self._bad_link_notified = True
-                    control.notify(control.ADDON_NAME, f"{source['debrid_provider']} couldn't add that torrent, trying the next source")
+                    control.notify(control.ADDON_NAME, f"{source['debrid_provider']} couldn't add that torrent, skipping it")
                 return
 
             torrent_id, status, torrent_info = torrent_status
