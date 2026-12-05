@@ -68,6 +68,8 @@ class MalBrowser(BrowserBase):
         return ''
 
     def process_mal_view(self, res, base_plugin_url, page):
+        if res is None:
+            control.log('MAL API request failed or returned no data', 'warning')
         res = res or {}
         data = res.get('data') or []
         get_meta.collect_meta(data)

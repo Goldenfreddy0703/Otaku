@@ -731,8 +731,10 @@ class KitsuWLF(WatchlistFlavorBase):
             "filter[anime_id]": kitsu_id
         }
         r = client.get(f'{self._URL}/edge/library-entries', headers=self.__headers(), params=params)
-        r = r.json() if r else {}
-        return r
+        entries = (r.json() if r else {}).get('data')
+        if entries is None:
+            control.log(f'Kitsu: library entry lookup failed for Kitsu ID {kitsu_id}', level='warning')
+        return entries
 
     def get_watchlist_anime_entry(self, mal_id):
         kitsu_id = self._get_kitsu_id(mal_id)
@@ -799,10 +801,8 @@ class KitsuWLF(WatchlistFlavorBase):
         if not kitsu_id:
             return False
 
-        r = self.get_library_entries(kitsu_id)
-        entries = r.get('data')
+        entries = self.get_library_entries(kitsu_id)
         if entries is None:
-            control.log(f'Kitsu: library entry lookup failed for Kitsu ID {kitsu_id}, update not sent', level='warning')
             return False
         if not entries:
             data = {
@@ -852,10 +852,8 @@ class KitsuWLF(WatchlistFlavorBase):
         if not kitsu_id:
             return False
 
-        r = self.get_library_entries(kitsu_id)
-        entries = r.get('data')
+        entries = self.get_library_entries(kitsu_id)
         if entries is None:
-            control.log(f'Kitsu: library entry lookup failed for Kitsu ID {kitsu_id}, update not sent', level='warning')
             return False
         if not entries:
             data = {
@@ -912,10 +910,8 @@ class KitsuWLF(WatchlistFlavorBase):
         score = int(score / 10 * 20)
         if score == 0:
             score = None
-        r = self.get_library_entries(kitsu_id)
-        entries = r.get('data')
+        entries = self.get_library_entries(kitsu_id)
         if entries is None:
-            control.log(f'Kitsu: library entry lookup failed for Kitsu ID {kitsu_id}, update not sent', level='warning')
             return False
         if not entries:
             data = {
@@ -966,10 +962,8 @@ class KitsuWLF(WatchlistFlavorBase):
         if not kitsu_id:
             return False
 
-        r = self.get_library_entries(kitsu_id)
-        entries = r.get('data')
+        entries = self.get_library_entries(kitsu_id)
         if entries is None:
-            control.log(f'Kitsu: library entry lookup failed for Kitsu ID {kitsu_id}, update not sent', level='warning')
             return False
         if entries:
             animeid = entries[0]['id']

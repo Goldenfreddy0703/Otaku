@@ -681,7 +681,9 @@ class OtakuBrowser(BrowserBase):
     def get_genres(self, page, format):
         mal_res = database.get(self.get_mal_base_res, 24, f'{self._BASE_URL}/genres/anime')
 
-        genre = mal_res['data']
+        genre = (mal_res or {}).get('data')
+        if not genre:
+            return []
         genres_list = [x['name'] for x in genre]
         multiselect = control.multiselect_dialog(control.lang(30040), genres_list, preselect=[])
         if not multiselect:
@@ -1075,7 +1077,9 @@ class OtakuBrowser(BrowserBase):
     def update_genre_settings(self):
         mal_res = database.get(self.get_mal_base_res, 24, f'{self._BASE_URL}/genres/anime')
 
-        genre = mal_res['data']
+        genre = (mal_res or {}).get('data')
+        if not genre:
+            return []
         genres_list = [x['name'] for x in genre]
 
         multiselect = control.multiselect_dialog(control.lang(30040), genres_list, preselect=[])
