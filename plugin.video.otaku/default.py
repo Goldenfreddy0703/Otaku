@@ -18,15 +18,25 @@
 
 import sys
 
+import xbmcgui
+
 from resources.lib.ui import control
 from resources.lib.ui.router import router_process
 
 
 if control.ADDON_VERSION != control.getSetting('version'):
-    if control.getInt('showchangelog') == 0:
-        import service
-        service.getChangeLog()
+    # Write the version first so invocations that start while the popup is open don't each show it
     control.setSetting('version', control.ADDON_VERSION)
+    if control.getInt('showchangelog') == 0:
+        home = xbmcgui.Window(10000)
+        changelog_prop = f'{control.ADDON_ID}.changelog.open'
+        if not home.getProperty(changelog_prop):
+            home.setProperty(changelog_prop, 'true')
+            try:
+                import service
+                service.getChangeLog()
+            finally:
+                home.clearProperty(changelog_prop)
 
 if __name__ == "__main__":
     from resources.lib import Main  # noQA
