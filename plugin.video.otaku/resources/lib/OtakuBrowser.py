@@ -58,7 +58,8 @@ class OtakuBrowser(BrowserBase):
         self.format_in_type = ['tv', 'movie', 'tv_special', 'special', 'ova', 'ona', 'music'][control.getInt('contentformat.menu')] if control.getBool('contentformat.bool') else ''
         self.status = ['airing', 'complete', 'upcoming'][control.getInt('contentstatus.menu.mal')] if control.getBool('contentstatus.bool') else ''
         self.rating = ['g', 'pg', 'pg13', 'r17', 'r', 'rx'][control.getInt('contentrating.menu.mal')] if control.getBool('contentrating.bool') else ''
-        self.adult = 'false' if control.getBool('search.adult') else 'true'
+        # Tenrai's sfw also hides every R+ show, so only exclude Rx and the Hentai (12) / Erotica (49) genres
+        self.content_filter = {} if control.getBool('search.adult') else {'rating_exclude': 'rx', 'genres_exclude': '12,49'}
         self.genre = self.load_genres_from_json() if control.getBool('contentgenre.bool') else ''
 
     def load_genres_from_json(self):
@@ -245,7 +246,7 @@ class OtakuBrowser(BrowserBase):
         params = {
             'page': page,
             'limit': self.perpage,
-            'sfw': self.adult,
+            **self.content_filter,
         }
         if extra_params:
             params.update(extra_params)
@@ -300,7 +301,7 @@ class OtakuBrowser(BrowserBase):
         params = {
             'page': page,
             'limit': self.perpage,
-            'sfw': self.adult,
+            **self.content_filter,
         }
         self._apply_season_format_params(params, format)
         airing = database.get(self.get_mal_base_res, 24, f"{self._BASE_URL}/seasons/{year}/{season}", params)
@@ -311,7 +312,7 @@ class OtakuBrowser(BrowserBase):
         params = {
             'page': page,
             'limit': self.perpage,
-            'sfw': self.adult,
+            **self.content_filter,
             'order_by': 'members',
             'genres': mal_genre_id,
             'sort': 'desc',
@@ -459,7 +460,7 @@ class OtakuBrowser(BrowserBase):
             "q": query,
             "page": page,
             "limit": self.perpage,
-            'sfw': self.adult
+            **self.content_filter,
         }
         if format:
             params['type'] = format
@@ -543,7 +544,7 @@ class OtakuBrowser(BrowserBase):
         params = {
             'page': page,
             'limit': self.perpage,
-            'sfw': self.adult,
+            **self.content_filter,
         }
         self._apply_anime_type_params(params, format)
         self._apply_content_filters(params)
@@ -703,7 +704,7 @@ class OtakuBrowser(BrowserBase):
             'page': page,
             'limit': self.perpage,
             'genres': genre,
-            'sfw': self.adult,
+            **self.content_filter,
             'order_by': 'popularity'
         }
 
