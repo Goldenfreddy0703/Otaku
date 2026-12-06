@@ -137,7 +137,8 @@ class DebridLink:
         if episode:
             selected_file = source_utils.get_best_match('path', folder_details, episode, pack_select, filename)
             if selected_file is not None:
-                return selected_file['link']
+                # None when File Select was cancelled or nothing matched
+                return selected_file.get('link')
 
         sources = [(item.get('size'), item.get('downloadUrl'))for item in files if any(item.get('name').lower().endswith(x) for x in ['avi', 'mp4', 'mkv'])]
 
