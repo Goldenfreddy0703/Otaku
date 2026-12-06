@@ -21,12 +21,12 @@ class Sources(BrowserBase):
 
     def _get_tvdb_id(self, mal_id):
         """Look up the TVDB ID from the mapping database."""
-        mapping = database.get_mappings(mal_id, 'mal_id')
-        if mapping:
-            tvdb_id = mapping.get('thetvdb_id')
-            if tvdb_id:
+        mapping = database.get_mappings(mal_id, 'mal_id') or {}
+        # Movies, OVAs and specials store their type ('movie', 'OVA', ...) in thetvdb_id instead of a number
+        for tvdb_id in (mapping.get('thetvdb_id'), self.tvdb_hint):
+            if str(tvdb_id or '').isdigit():
                 return int(tvdb_id)
-        return int(self.tvdb_hint) if self.tvdb_hint else None
+        return None
 
     def _resolve_media_id(self, titles, mal_id):
         """Search nekoBT /media/search by title and match by TVDB ID to find the internal media_id."""
