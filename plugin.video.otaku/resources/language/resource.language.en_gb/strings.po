@@ -1988,3 +1988,7 @@ msgstr ""
 msgctxt "#30498"
 msgid "TsukiHime"
 msgstr ""
+
+msgctxt "#30501"
+msgid "Prefetch Airing Calendar on Startup"
+msgstr ""

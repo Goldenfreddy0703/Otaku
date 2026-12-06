@@ -73,6 +73,11 @@
 					<default>true</default>
 					<control type="toggle"/>
 				</setting>
+				<setting id="calendar.prefetch.enabled" type="boolean" label="30501" help="">
+					<level>0</level>
+					<default>true</default>
+					<control type="toggle"/>
+				</setting>
 				<setting id="interface.watchlist.data" type="boolean" label="30112" help="">
 					<level>0</level>
 					<default>true</default>

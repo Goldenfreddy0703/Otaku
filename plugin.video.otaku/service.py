@@ -199,6 +199,8 @@ def prefetch_watchlist():
 
 def prefetch_calendar():
     """Warm AnimeSchedule cache in background at Kodi startup."""
+    if not control.getBool('calendar.prefetch.enabled'):
+        return
     try:
         from resources.lib.AnimeSchedule import AnimeScheduleCalendar
         control.log('### Prefetching airing calendar cache')
