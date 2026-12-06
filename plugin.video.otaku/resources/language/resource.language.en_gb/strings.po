@@ -1982,13 +1982,9 @@ msgid "AnimeWorld"
 msgstr ""
 
 msgctxt "#30497"
-msgid "Re:Anime"
-msgstr ""
-
-msgctxt "#30498"
 msgid "SeaDex"
 msgstr ""
 
-msgctxt "#30499"
+msgctxt "#30498"
 msgid "TsukiHime"
 msgstr ""

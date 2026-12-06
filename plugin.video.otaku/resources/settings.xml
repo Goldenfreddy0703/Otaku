@@ -801,12 +801,12 @@
 					<default>false</default>
 					<control type="toggle"/>
 				</setting>
-				<setting id="provider.seadex" type="boolean" label="30498" help="">
+				<setting id="provider.seadex" type="boolean" label="30497" help="">
 					<level>0</level>
 					<default>false</default>
 					<control type="toggle"/>
 				</setting>
-				<setting id="provider.tsukihime" type="boolean" label="30499" help="">
+				<setting id="provider.tsukihime" type="boolean" label="30498" help="">
 					<level>0</level>
 					<default>false</default>
 					<control type="toggle"/>
@@ -938,11 +938,6 @@
 					<control type="toggle"/>
 				</setting>
 				<setting id="provider.animeworld" type="boolean" label="30490" help="">
-					<level>0</level>
-					<default>false</default>
-					<control type="toggle"/>
-				</setting>
-				<setting id="provider.reanime" type="boolean" label="30497" help="">
 					<level>0</level>
 					<default>false</default>
 					<control type="toggle"/>
