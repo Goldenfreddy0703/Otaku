@@ -20,6 +20,9 @@ class RealDebrid:
         self.OauthUrl = 'https://api.real-debrid.com/oauth/v2'
         self.BaseUrl = "https://api.real-debrid.com/rest/1.0"
         self.dialog = None
+        # Tokens only last about an hour; refresh here too so a long-running Kodi doesn't fail every request
+        if self.refresh and time.time() > control.getInt('realdebrid.expiry') - 600:
+            self.refreshToken()
 
     def headers(self):
         return {'Authorization': f"Bearer {self.token}"}
@@ -262,11 +265,11 @@ class RealDebrid:
         """
         magnet_data = self.addMagnet(magnet)
         if not magnet_data or 'id' not in magnet_data:
-            control.ok_dialog(control.ADDON_NAME, "BAD LINK")
+            control.log('Real-Debrid: could not add magnet', 'warning')
             return None, None, None
         if not self.torrentSelect(magnet_data['id']):
             self.deleteTorrent(magnet_data['id'])
-            control.ok_dialog(control.ADDON_NAME, "BAD LINK")
+            control.log('Real-Debrid: could not select files for magnet', 'warning')
             return None, None, None
         torrent_id = magnet_data['id']
         torrent_info = self.torrentInfo(torrent_id)
@@ -284,16 +287,17 @@ class RealDebrid:
         magnet = source['magnet']
         magnet_data = self.addMagnet(magnet)
         if not magnet_data or 'id' not in magnet_data:
-            control.ok_dialog(control.ADDON_NAME, "BAD LINK")
+            control.log('Real-Debrid: could not add magnet', 'warning')
             if runinforground:
                 control.progressDialog.close()
             return None
 
         if not self.torrentSelect(magnet_data['id']):
             self.deleteTorrent(magnet_data['id'])
-            control.ok_dialog(control.ADDON_NAME, "BAD LINK")
-            if runinbackground:
-                return
+            control.log('Real-Debrid: could not select files for magnet', 'warning')
+            if runinforground:
+                control.progressDialog.close()
+            return None
 
         torrent_id = magnet_data['id']
         torrent_info = self.torrentInfo(torrent_id)
@@ -339,6 +343,8 @@ class RealDebrid:
 
             if not best_match or not best_match['path']:
                 self.deleteTorrent(torrent_id)
+                if runinforground:
+                    control.progressDialog.close()
                 return
 
             for f_index, torrent_file in enumerate(torrent_files):

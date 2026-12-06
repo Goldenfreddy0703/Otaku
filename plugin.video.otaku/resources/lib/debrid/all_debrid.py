@@ -208,14 +208,14 @@ class AllDebrid:
         """
         magnet_data = self.addMagnet(magnet)
         if not magnet_data or 'magnets' not in magnet_data or not magnet_data['magnets']:
-            control.ok_dialog(control.ADDON_NAME, "BAD LINK")
+            control.log('AllDebrid: could not add magnet', 'warning')
             return None, None, None
 
         magnet_id = magnet_data['magnets'][0]['id']
         status_data = self.magnet_status(magnet_id)
         if not status_data or 'magnets' not in status_data:
             self.delete_magnet(magnet_id)
-            control.ok_dialog(control.ADDON_NAME, "BAD LINK")
+            control.log('AllDebrid: could not get magnet status', 'warning')
             return None, None, None
 
         status = status_data['magnets']['status']
@@ -298,6 +298,8 @@ class AllDebrid:
 
                 if not selected_file or not selected_file['path']:
                     self.delete_magnet(magnet_id)
+                    if runinforground:
+                        control.progressDialog.close()
                     return
 
                 stream_link = self.resolve_hoster(selected_file['link'])

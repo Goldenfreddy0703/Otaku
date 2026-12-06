@@ -18,17 +18,14 @@ def refresh_apis():
     kitsu_token = control.getSetting('kitsu.token')
     mal_token = control.getSetting('mal.token')
 
+    # The debrid classes refresh their own token when it's close to expiring
     if rd_token != '':
-        rd_expiry = control.getInt('realdebrid.expiry')
-        if time.time() > (rd_expiry - 600):
-            from resources.lib.debrid import real_debrid
-            real_debrid.RealDebrid().refreshToken()
+        from resources.lib.debrid import real_debrid
+        real_debrid.RealDebrid()
 
     if dl_token != '':
-        dl_expiry = control.getInt('debridlink.expiry')
-        if time.time() > (dl_expiry - 600):
-            from resources.lib.debrid import debrid_link
-            debrid_link.DebridLink().refreshToken()
+        from resources.lib.debrid import debrid_link
+        debrid_link.DebridLink()
 
     if kitsu_token != '':
         kitsu_expiry = control.getInt('kitsu.expiry')

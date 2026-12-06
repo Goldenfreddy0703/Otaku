@@ -17,6 +17,8 @@ class DebridLink:
         self.OauthTimeout = 0
         self.OauthTotalTimeout = 0
         self.dialog = None
+        if self.refresh and time.time() > control.getInt('debridlink.expiry') - 600:
+            self.refreshToken()
 
     def headers(self):
         return {'User-Agent': self.USER_AGENT, 'Authorization': f"Bearer {self.token}"}
@@ -112,12 +114,15 @@ class DebridLink:
         url = f"{self.api_url[:-3]}/oauth/token"
         response = client.post(url, data=postData, headers={'User-Agent': self.USER_AGENT})
         if not response:
+            control.log(f"debridlink.refresh failed: status {response.status_code if response is not None else 'no response'}", 'warning')
             return
-        response = response.json()
-        if response.get('access_token'):
+        try:
+            response = response.json()
             self.token = response['access_token']
             control.setSetting('debridlink.token', self.token)
-            control.setInt('debridlink.expiry', int(time.time()) + response['expires_in'])
+            control.setInt('debridlink.expiry', int(time.time()) + int(response['expires_in']))
+        except (ValueError, KeyError) as e:
+            control.log(f"debridlink.refresh error: {str(e)}", 'warning')
 
     def addMagnet(self, magnet):
         postData = {
@@ -153,8 +158,8 @@ class DebridLink:
         If the torrent cannot be selected, returns (None, None, None).
         """
         magnet_data = self.addMagnet(magnet)
-        if not magnet_data or not magnet_data['id']:
-            control.ok_dialog(control.ADDON_NAME, "BAD LINK")
+        if not magnet_data or not magnet_data.get('id'):
+            control.log('Debrid-Link: could not add magnet', 'warning')
             return None, None, None
         status = magnet_data.get('downloadPercent') == 100
         return magnet, status, magnet_data
@@ -208,6 +213,8 @@ class DebridLink:
                 selected_file = source_utils.get_best_match('path', folder_details, source['episode_re'], pack_select)
                 if not selected_file or not selected_file['path']:
                     self.delete_magnet(magnet_id)
+                    if runinforground:
+                        control.progressDialog.close()
                     return
                 stream_link = selected_file['link']
         else:
