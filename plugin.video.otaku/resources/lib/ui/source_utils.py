@@ -536,7 +536,7 @@ def _filter_pass(provider, torrent_list, season, episode, part, absolute_episode
         if provider == 'animetosho':
             if 'hash' not in torrent:
                 continue
-        elif provider == 'nekobt':
+        elif provider in ('nekobt', 'seadex', 'tsukihime'):
             if 'hash' not in torrent:
                 continue
         elif provider == 'nyaa':
