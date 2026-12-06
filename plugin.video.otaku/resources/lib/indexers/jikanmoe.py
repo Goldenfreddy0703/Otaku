@@ -128,7 +128,8 @@ class JikanAPI:
         if eps_watched and int(eps_watched) >= episode:
             info['playcount'] = 1
 
-        info['rating'] = control.safe_call(lambda: {'score': float(res['score'])})
+        # MAL episode scores are 1-5 poll averages; doubled to sit on the same scale as show scores
+        info['rating'] = control.safe_call(lambda: {'score': float(res['score']) * 2, 'source': 'MAL'})
 
         info['aired'] = control.safe_call(lambda: res['aired'][:10])
 

@@ -1275,7 +1275,7 @@ class AniListBrowser(BrowserBase):
         info['studio'] = [x['node'].get('name') for x in res['studios']['edges']]
 
         try:
-            info['rating'] = {'score': res.get('averageScore') / 10.0}
+            info['rating'] = {'score': res.get('averageScore') / 10.0, 'source': 'AniList'}
             if res.get('stats') and res['stats'].get('scoreDistribution'):
                 total_votes = sum([score['amount'] for score in res['stats']['scoreDistribution']])
                 info['rating']['votes'] = total_votes
@@ -1389,7 +1389,7 @@ class AniListBrowser(BrowserBase):
         kodi_meta['studio'] = [x['node'].get('name') for x in res['studios']['edges']]
 
         try:
-            kodi_meta['rating'] = {'score': res.get('averageScore') / 10.0}
+            kodi_meta['rating'] = {'score': res.get('averageScore') / 10.0, 'source': 'AniList'}
             if res.get('stats') and res['stats'].get('scoreDistribution'):
                 total_votes = sum([score['amount'] for score in res['stats']['scoreDistribution']])
                 kodi_meta['rating']['votes'] = total_votes

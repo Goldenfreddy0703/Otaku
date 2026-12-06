@@ -1981,6 +1981,30 @@ msgctxt "#30490"
 msgid "AnimeWorld"
 msgstr ""
 
+msgctxt "#30491"
+msgid "Show MyAnimeList score"
+msgstr ""
+
+msgctxt "#30492"
+msgid "Show AniList score"
+msgstr ""
+
+msgctxt "#30493"
+msgid "Show Kitsu score"
+msgstr ""
+
+msgctxt "#30494"
+msgid "Show AniDB score"
+msgstr ""
+
+msgctxt "#30495"
+msgid "Shows this source's score next to the others: the show score on shows and movies, the episode score on episodes, or a dash when it has none. Skins read it as ListItem.Property(Rating.<source>)."
+msgstr ""
+
+msgctxt "#30496"
+msgid "Shows the AniDB score next to the others, like the rest. AniDB allows one request every few seconds, so show scores fill in over a few loads."
+msgstr ""
+
 msgctxt "#30497"
 msgid "SeaDex"
 msgstr ""
