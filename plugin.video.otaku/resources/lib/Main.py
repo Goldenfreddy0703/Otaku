@@ -401,7 +401,6 @@ def add_watch_history(items):
             history_info = {
                 'title': 'Watch History',
                 'plot': 'View your recently watched anime',
-                'mediatype': 'tvshow',
             }
 
             items.append((history_title, 'watch_history/', 'watch_history.png', history_info))

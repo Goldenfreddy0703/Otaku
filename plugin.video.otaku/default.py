@@ -23,10 +23,14 @@ from resources.lib.ui.router import router_process
 
 
 if control.ADDON_VERSION != control.getSetting('version'):
-    if control.getInt('showchangelog') == 0:
+    # Save first so later runs skip this. Runs that start meanwhile can still read the cached old
+    # version, so a Home property keyed by version makes sure the popup only shows once.
+    control.setSetting('version', control.ADDON_VERSION)
+    shown_prop = f'{control.ADDON_ID}.changelog.shown'
+    if control.getInt('showchangelog') == 0 and control.homeWindow.getProperty(shown_prop) != control.ADDON_VERSION:
+        control.homeWindow.setProperty(shown_prop, control.ADDON_VERSION)
         import service
         service.getChangeLog()
-    control.setSetting('version', control.ADDON_VERSION)
 
 if __name__ == "__main__":
     from resources.lib import Main  # noQA

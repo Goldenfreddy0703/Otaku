@@ -432,7 +432,7 @@ def get_best_match(dict_key, dictionary_list, episode, pack_select=False, filena
         path = re.sub(r'\[.*?]', '', i[dict_key].split('/')[-1])
         if not is_file_ext_valid(path):
             continue
-        if filename and filename in i.get(dict_key, ''):
+        if filename and not pack_select and filename in i.get(dict_key, ''):
             return i
         i['regex_matches'] = regex.findall(path)
         files.append(i)

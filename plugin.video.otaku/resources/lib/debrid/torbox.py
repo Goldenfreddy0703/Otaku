@@ -189,7 +189,7 @@ class TorBox:
 
         if episode:
             selected_file = source_utils.get_best_match('path', folder_details, str(episode), pack_select, filename)
-            if selected_file and selected_file['fileId'] is not None:
+            if selected_file and selected_file.get('fileId') is not None:
                 stream_link = self.request_dl_link(torrent_id, selected_file['fileId'])
                 if self.autodelete:
                     self.delete_torrent(torrent_id)

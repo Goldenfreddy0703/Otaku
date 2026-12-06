@@ -173,6 +173,10 @@ class AllDebrid:
         if episode:
             selected_file = source_utils.get_best_match('path', folder_details, str(episode), pack_select, filename)
             if selected_file is not None:
+                if not selected_file.get('link'):
+                    # File Select was cancelled or nothing matched
+                    self.delete_magnet(magnet_id)
+                    return None
                 resolved_link = self.resolve_hoster(selected_file['link'])
                 if self.autodelete:
                     self.delete_magnet(magnet_id)
