@@ -457,7 +457,7 @@ def get_best_match(dict_key, dictionary_list, episode, pack_select=False, filena
 def filter_kwargs(hints):
     """filter_sources keyword arguments from a scrape's hints."""
     hints = hints or {}
-    return {'season_source': hints.get('season_source'), 'absolute_episode': hints.get('absolute_episode')}
+    return {'season_source': hints.get('season_source'), 'absolute_episode': hints.get('absolute_episode'), 'alt_season': hints.get('alt_season')}
 
 
 def get_release_info(res):
@@ -468,7 +468,7 @@ def get_release_info(res):
     return info
 
 
-def filter_sources(provider, torrent_list, mal_id, season=None, episode=None, part=None, anidb_id=True, season_source=None, absolute_episode=None):
+def filter_sources(provider, torrent_list, mal_id, season=None, episode=None, part=None, anidb_id=True, season_source=None, absolute_episode=None, alt_season=None):
     from resources.lib.ui import database
     """
     Filter torrents based on season, episode, and part information.
@@ -477,7 +477,8 @@ def filter_sources(provider, torrent_list, mal_id, season=None, episode=None, pa
     season_source says how the season was found (see utils.resolve_season). A 'default'
     season never rejects a release, and a 'title' season is dropped from the check when
     it would otherwise reject everything. absolute_episode also counts as a match for
-    groups that number later seasons continuously.
+    groups that number later seasons continuously. alt_season is the season the titles
+    name when TVDB maps the show elsewhere, and is accepted next to season.
     """
     # Check for Large Animes or Tvdb Animes with season 0
     if season == 1:
@@ -489,21 +490,21 @@ def filter_sources(provider, torrent_list, mal_id, season=None, episode=None, pa
 
     check_season = provider not in _ID_BASED_PROVIDERS and season_source != 'default'
     stats = {'season': 0, 'episode': 0, 'part': 0}
-    filtered = _filter_pass(provider, torrent_list, season, episode, part, absolute_episode, check_season, stats)
+    filtered = _filter_pass(provider, torrent_list, season, episode, part, absolute_episode, check_season, stats, alt_season)
 
     if not filtered and torrent_list and check_season and season_source == 'title':
-        filtered = _filter_pass(provider, torrent_list, season, episode, part, absolute_episode, False, {'season': 0, 'episode': 0, 'part': 0})
+        filtered = _filter_pass(provider, torrent_list, season, episode, part, absolute_episode, False, {'season': 0, 'episode': 0, 'part': 0}, alt_season)
         for torrent in filtered:
             torrent['relaxed'] = True
 
     control.log(
         f"Filter {provider}: kept {len(filtered)}/{len(torrent_list)} "
         f"(dropped season={stats['season']} episode={stats['episode']} part={stats['part']}) "
-        f"season={season} source={season_source} episode={episode} absolute={absolute_episode}")
+        f"season={season} alt={alt_season} source={season_source} episode={episode} absolute={absolute_episode}")
     return filtered
 
 
-def _filter_pass(provider, torrent_list, season, episode, part, absolute_episode, check_season, stats):
+def _filter_pass(provider, torrent_list, season, episode, part, absolute_episode, check_season, stats, alt_season):
     # Define regexes from the testing file
     regex_season = re.compile(r"(?i)\b(?:s(?:eason)?[ ._-]?(\d{1,2}))(?!\d)")
     regex_ordinal_season = re.compile(r"(?i)\b(\d{1,2})(?:st|nd|rd|th)[ ._-]+season\b")
@@ -692,7 +693,7 @@ def _filter_pass(provider, torrent_list, season, episode, part, absolute_episode
             if season_nums:
                 try:
                     req_season = int(season)
-                    if req_season not in season_nums:
+                    if req_season not in season_nums and alt_season not in season_nums:
                         valid = False
                         stats['season'] += 1
                 except (ValueError, TypeError):

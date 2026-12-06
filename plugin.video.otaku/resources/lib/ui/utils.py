@@ -164,11 +164,12 @@ def _mapped_season(mal_id):
     return None
 
 
-def _parse_season(titles_list):
+def _parse_season(titles_list, roman=True):
     """Read a season from titles. Returns (season, source).
 
     source is 'title' for an explicit season marker, or 'default' when nothing
     trustworthy was found, including a bare trailing number ("Kaiju No. 8").
+    roman=False ignores Roman numerals, which are often part of the name ("Lupin III").
     """
     titles = [title for title in titles_list if title]
     for pattern in _SEASON_PATTERNS:
@@ -180,7 +181,7 @@ def _parse_season(titles_list):
                 if 1 <= season <= 10:
                     return season, 'title'
 
-    for title in titles:
+    for title in titles if roman else []:
         match = _ROMAN_SEASON_RE.search(title)
         if match:
             return _ROMAN_SEASONS[match.group(1)], 'title'
@@ -364,13 +365,20 @@ def get_source_context(mal_id, kodi_meta, stored_season, episode):
     if stored_season and stored_season != season and source != 'default':
         control.log(f'Correcting stored season {stored_season} -> {season} for {mal_id} ({source})')
         database.update_show_season(mal_id, season)
-    return season, {
+    hints = {
         'titles': titles,
         'season_source': source,
         'absolute_episode': int(episode) + offset if offset else None,
         'season_episode': season_episode,
         'tvdb_id': summary.get('tvdb_id'),
     }
+    if source in ('mapping', 'anizip'):
+        # TVDB can keep later parts in an earlier season while releases say "3rd Season".
+        # Only a higher title season: a lower one ("Gintama Season 2" = TVDB S5) is an older TVDB season
+        title_season, title_source = _parse_season(titles, roman=False)
+        if title_source == 'title' and title_season > season:
+            hints['alt_season'] = title_season
+    return season, hints
 
 
 # ═══════════════════════════════════════════════════════════════════════════
