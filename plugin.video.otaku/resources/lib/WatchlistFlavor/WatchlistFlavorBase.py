@@ -109,6 +109,7 @@ class WatchlistFlavorBase:
                 - is_movie (bool): whether this is a movie
                 - next_airing_episode (int or None): AniList's next airing ep number
                 - average_score (float or None): 0-10 scale
+                - average_score_source (str): where average_score is from ('MAL', 'AniList', ...)
                 - duration (int or None): episode duration in seconds
                 - genres (list or None)
                 - studios (list or None): list of studio name strings
@@ -205,9 +206,9 @@ class WatchlistFlavorBase:
         # Rating: prefer episode rating, fallback to show rating
         info_rating = None
         if ep_rating:
-            info_rating = {'score': ep_rating}
+            info_rating = {'score': ep_rating, 'source': episode_meta.get('rating_source', '')}
         elif data.get('average_score'):
-            info_rating = {'score': data['average_score']}
+            info_rating = {'score': data['average_score'], 'source': data.get('average_score_source') or ''}
 
         # Premiered/year from start_date
         premiered = None
@@ -314,6 +315,7 @@ class WatchlistFlavorBase:
         # Score (AniList uses 0-100, convert to 0-10)
         if anilist_res.get('averageScore'):
             data['average_score'] = anilist_res['averageScore'] / 10.0
+            data['average_score_source'] = 'AniList'
 
         # Duration (AniList gives minutes, convert to seconds)
         if anilist_res.get('duration'):

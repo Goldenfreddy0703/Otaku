@@ -7,6 +7,10 @@ from functools import partial
 from resources.lib.ui import client, database, control, utils
 from resources.lib import indexers
 
+BAN_CACHE_KEY = 'anidb_banned'
+BAN_COOLDOWN_HOURS = 24
+STALE_SLOT_SECONDS = 60  # a claimed slot this far ahead is left over from a clock change
+
 
 class ANIDBAPI:
     def __init__(self):
@@ -18,16 +22,30 @@ class ANIDBAPI:
         meta_ids = database.get_mappings(mal_id, 'mal_id')
         return meta_ids.get('anidb_id')
 
-    def get_episode_meta(self, mal_id):
+    def get_anime(self, anidb_id, max_wait=None):
+        """
+        The AniDB anime XML response, at most one request every 4 seconds.
+
+        Returns None without a request when AniDB banned us recently, or when the next
+        free slot is more than max_wait seconds away.
+        """
         import time
-        anidb_id = self.get_anidb_id(mal_id)
-        # Use Kodi settings for persistent rate limiting
-        last_request = control.getInt('anidb_last_request')
+        banned = database.cache_get(BAN_CACHE_KEY)
+        if banned and database.is_cache_valid(banned['date'], BAN_COOLDOWN_HOURS):
+            control.log('AniDB: skipping request, banned recently', 'warning')
+            return None
+        # Use Kodi settings for persistent rate limiting. The slot is claimed before sleeping,
+        # so widgets loading at the same time still send their requests 4 seconds apart.
         now = int(time.time())
-        if last_request > 0:
-            elapsed = now - last_request
-            if elapsed < 4:
-                time.sleep(4 - elapsed)
+        last_request = control.getInt('anidb_last_request')
+        if last_request > now + STALE_SLOT_SECONDS:
+            last_request = 0
+        slot = max(now, last_request + 4)
+        if max_wait is not None and slot - now > max_wait:
+            return None
+        control.setInt('anidb_last_request', slot)
+        if slot > now:
+            time.sleep(slot - now)
         params = {
             'request': 'anime',
             'client': self.client_name,
@@ -36,11 +54,62 @@ class ANIDBAPI:
             'aid': anidb_id
         }
         response = client.get(self.base_url, params=params)
-        control.setInt('anidb_last_request', int(time.time()))
+        if response and '<error' in (response.text or '')[:200] and 'banned' in response.text.lower():
+            control.log('AniDB: client banned, pausing AniDB requests for a day', 'warning')
+            database.cache_insert(BAN_CACHE_KEY, '1')
+        return response
+
+    @staticmethod
+    def parse_ratings(root):
+        """((score, votes), {episode: (score, votes)}) out of 10 from an anime XML; (0, 0) when there's no show rating."""
+        show = (0, 0)
+        permanent = root.find('ratings/permanent')
+        score = control.safe_call(float, permanent.text) if permanent is not None else None
+        if score:
+            show = (score, control.safe_call(int, permanent.get('count'), default=0))
+        episodes = {}
+        for ep in root.findall('.//episode'):
+            epno = ep.find('epno')
+            rating = ep.find('rating')
+            score = control.safe_call(float, rating.text) if rating is not None else None
+            if epno is not None and (epno.text or '').isdigit() and score:
+                episodes[int(epno.text)] = (score, control.safe_call(int, rating.get('votes'), default=0))
+        return show, episodes
+
+    def get_ratings(self, mal_id, max_wait=None):
+        """
+        Show and episode ratings, out of 10.
+
+        Returns:
+            ((score, votes), {episode: (score, votes)}), with (0, 0) when AniDB has no
+            show rating, or None when the request failed or wasn't sent (AniDB down,
+            banned, no free slot within max_wait seconds, ...).
+        """
+        anidb_id = self.get_anidb_id(mal_id)
+        if not anidb_id:
+            return (0, 0), {}
+        response = self.get_anime(anidb_id, max_wait)
+        root = control.safe_call(ET.fromstring, response.text) if response and response.text else None
+        if root is None:
+            control.log('AniDB ratings unavailable: no response', 'warning')
+            return None
+        if root.tag == 'error':
+            if 'not found' in (root.text or '').lower():
+                return (0, 0), {}
+            control.log(f'AniDB ratings unavailable: {root.text}', 'warning')
+            return None
+        return self.parse_ratings(root)
+
+    def get_episode_meta(self, mal_id):
+        anidb_id = self.get_anidb_id(mal_id)
+        response = self.get_anime(anidb_id)
         alt_titles = []
         episodes = []
         if response:
             root = ET.fromstring(response.text)
+            if root.tag != 'error':
+                from resources.lib.ui import scores
+                control.safe_call(scores.store_anidb, mal_id, *self.parse_ratings(root), log_msg='AniDB score cache failed')
             # Parse the <titles> element for alternative titles.
             titles_elem = root.find('titles')
             if titles_elem is not None:
@@ -112,6 +181,7 @@ class ANIDBAPI:
         info['rating'] = {
             'score': float(score) if score else 0,
             'votes': int(votes) if votes else 0,
+            'source': 'AniDB',
         }
 
         if eps_watched and int(eps_watched) >= episode:

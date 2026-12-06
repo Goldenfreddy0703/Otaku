@@ -106,28 +106,16 @@ class OtakuAPI:
         return meta_ids.get('anidb_id')
 
     def get_anidb_episode_meta(self, mal_id):
-        import time
+        from resources.lib.indexers.anidb import ANIDBAPI
         anidb_id = self.get_anidb_id(mal_id)
-        # Rate limit: ensure at least 4 seconds between requests
-        last_request = control.getInt('anidb_last_request')
-        now = int(time.time())
-        if last_request > 0:
-            elapsed = now - last_request
-            if elapsed < 4:
-                time.sleep(4 - elapsed)
-        params = {
-            'request': 'anime',
-            'client': self.anidbClientName,
-            'clientver': 1,
-            'protover': 1,
-            'aid': anidb_id
-        }
-        response = client.get(self.anidbBaseUrl, params=params)
-        control.setInt('anidb_last_request', int(time.time()))
+        response = ANIDBAPI().get_anime(anidb_id)
         episodes = []
         if response:
             import xml.etree.ElementTree as ET
+            from resources.lib.ui import scores
             root = ET.fromstring(response.text)
+            if root.tag != 'error':
+                control.safe_call(scores.store_anidb, mal_id, *ANIDBAPI.parse_ratings(root), log_msg='AniDB score cache failed')
             for ep in root.findall('.//episode'):
                 epno_text = ep.find('epno').text
                 if epno_text is None:
@@ -342,18 +330,13 @@ class OtakuAPI:
         if eps_watched and int(eps_watched) >= episode:
             info['playcount'] = 1
 
-        # Fallback logic for rating
-        rating = control.safe_call(float, anidb_meta.get('rating')) if anidb_meta and anidb_meta.get('rating') else None
-        if rating is None and simkl_meta and simkl_meta.get('rating'):
-            rating = control.safe_call(float, simkl_meta['rating'])
-        if rating is None and jikan_meta and jikan_meta.get('score'):
-            rating = control.safe_call(float, jikan_meta['score'])
-        if rating is None and anizip_meta and anizip_meta.get('rating'):
-            rating = control.safe_call(float, anizip_meta['rating'])
-        if rating is None and kitsu_meta and kitsu_meta.get('attributes') and kitsu_meta['attributes'].get('rating'):
-            rating = control.safe_call(float, kitsu_meta['attributes']['rating'])
-        if rating is not None:
-            info['rating'] = {'score': rating}
+        # Rating: the first source that has one. MAL episode scores are 1-5 poll averages, doubled to match the rest.
+        for source, meta, key, scale in (('AniDB', anidb_meta, 'rating', 1), ('Simkl', simkl_meta, 'rating', 1), ('MAL', jikan_meta, 'score', 2),
+                                         ('AniDB', anizip_meta, 'rating', 1), ('Kitsu', (kitsu_meta or {}).get('attributes'), 'rating', 1)):
+            rating = control.safe_call(float, meta[key]) if meta and meta.get(key) else None
+            if rating is not None:
+                info['rating'] = {'score': rating * scale, 'source': source}
+                break
 
         # Fallback logic for aired date
         aired = control.safe_call(lambda: anidb_meta.get('airdate')[:10]) if anidb_meta and anidb_meta.get('airdate') else None

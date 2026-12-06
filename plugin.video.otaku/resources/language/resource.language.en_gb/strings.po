@@ -1981,6 +1981,30 @@ msgctxt "#30490"
 msgid "AnimeWorld"
 msgstr ""
 
+msgctxt "#30491"
+msgid "Use MyAnimeList score"
+msgstr ""
+
+msgctxt "#30492"
+msgid "Use AniList score"
+msgstr ""
+
+msgctxt "#30493"
+msgid "Use Kitsu score"
+msgstr ""
+
+msgctxt "#30494"
+msgid "Use AniDB score"
+msgstr ""
+
+msgctxt "#30495"
+msgid "Rates shows and movies with this source's score, and episodes with their own episode score. Works with any skin: an item's rating comes from the first source turned on (in this order) that has a score. Skins that support it can show every source side by side, read as ListItem.Property(Rating.<source>), with a dash when there's no score."
+msgstr ""
+
+msgctxt "#30496"
+msgid "Same as the others, with AniDB's scores. AniDB allows one request every few seconds, so show scores fill in over a few loads."
+msgstr ""
+
 msgctxt "#30497"
 msgid "SeaDex"
 msgstr ""
