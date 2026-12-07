@@ -61,7 +61,8 @@ I am very clueless on this project currently cause this addon was made by SwagOt
 
 ## 📬 Contact
 
-- **💬 Discord:** The Steampunk Owl#3126  
+- **💬 Discord (maintainer, [avanbraeckel](https://github.com/avanbraeckel)):** hoyeezus  
+- **💬 Discord (Goldenfreddy0703):** The Steampunk Owl#3126  
 - **🔑 Keybase:** [Goldenfreddy0703](https://keybase.io/goldenfreddy0703)
 - **🐛 Bug Reports & Troubleshooting:** [Github Issues](https://github.com/Goldenfreddy0703/Otaku/issues)
 - **🌐 Join the Addons4Kodi Discord for Otaku Support:** https://discord.gg/SqX7buB
