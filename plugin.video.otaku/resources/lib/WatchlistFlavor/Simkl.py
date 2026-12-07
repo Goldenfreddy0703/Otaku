@@ -423,7 +423,7 @@ class SimklWLF(WatchlistFlavorBase):
         # Rating/score
         info_rating = None
         if anilist_res and anilist_res.get('averageScore'):
-            info_rating = {'score': anilist_res.get('averageScore') / 10.0}
+            info_rating = {'score': anilist_res.get('averageScore') / 10.0, 'source': 'AniList'}
             if anilist_res.get('stats') and anilist_res['stats'].get('scoreDistribution'):
                 total_votes = sum([score['amount'] for score in anilist_res['stats']['scoreDistribution']])
                 info_rating['votes'] = total_votes

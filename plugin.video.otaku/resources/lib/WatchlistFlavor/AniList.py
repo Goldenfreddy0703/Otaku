@@ -447,6 +447,7 @@ class AniListWLF(WatchlistFlavorBase):
             'is_movie': res.get('format') == 'MOVIE' and total_eps == 1,
             'next_airing_episode': next_airing_episode,
             'average_score': average_score,
+            'average_score_source': 'AniList' if average_score else None,
             'duration': duration,
             'genres': genres,
             'studios': studios,
@@ -503,7 +504,7 @@ class AniListWLF(WatchlistFlavorBase):
         except TypeError:
             pass
 
-        info['rating'] = control.safe_call(lambda: {'score': res.get('averageScore') / 10.0})
+        info['rating'] = control.safe_call(lambda: {'score': res.get('averageScore') / 10.0, 'source': 'AniList'})
 
         desc = res.get('description')
         if desc:

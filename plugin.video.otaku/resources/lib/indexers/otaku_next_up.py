@@ -245,14 +245,13 @@ class Otaku_Next_Up_API:
         if eps_watched and int(eps_watched) >= episode:
             info['playcount'] = 1
 
-        # Fallback logic for rating
-        rating = control.safe_call(float, simkl_meta.get('rating')) if simkl_meta and simkl_meta.get('rating') else None
-        if rating is None and anizip_meta and anizip_meta.get('rating'):
-            rating = control.safe_call(float, anizip_meta['rating'])
-        if rating is None and kitsu_meta and kitsu_meta.get('attributes') and kitsu_meta['attributes'].get('rating'):
-            rating = control.safe_call(float, kitsu_meta['attributes']['rating'])
-        if rating is not None:
-            info['rating'] = {'score': rating}
+        # Rating: the first source that has one
+        for source, meta, key in (('Simkl', simkl_meta, 'rating'), ('AniDB', anizip_meta, 'rating'),
+                                  ('Kitsu', (kitsu_meta or {}).get('attributes'), 'rating')):
+            rating = control.safe_call(float, meta[key]) if meta and meta.get(key) else None
+            if rating is not None:
+                info['rating'] = {'score': rating, 'source': source}
+                break
 
         # Fallback logic for aired date
         aired = control.safe_call(lambda: simkl_meta.get('date')[:10]) if simkl_meta and simkl_meta.get('date') else None

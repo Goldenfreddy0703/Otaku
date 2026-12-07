@@ -52,7 +52,7 @@ class ANIZIPAPI:
         if eps_watched and int(eps_watched) >= episode:
             info['playcount'] = 1
 
-        info['rating'] = control.safe_call(lambda: {'score': float(res['rating'])})
+        info['rating'] = control.safe_call(lambda: {'score': float(res['rating']), 'source': 'AniDB'})
 
         info['aired'] = control.safe_call(lambda: res['airDate'][:10])
 

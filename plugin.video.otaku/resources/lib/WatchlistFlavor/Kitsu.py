@@ -448,6 +448,7 @@ class KitsuWLF(WatchlistFlavorBase):
             'poster': poster,
             'is_movie': eres['attributes'].get('subtype') == 'movie' and total_eps == 1,
             'average_score': average_score,
+            'average_score_source': 'Kitsu' if average_score else None,
             'duration': duration,
             'trailer': trailer,
             'mpaa': mpaa,
@@ -528,11 +529,11 @@ class KitsuWLF(WatchlistFlavorBase):
         try:
             rating = float(eres['attributes']['averageRating'])
             if rating:
-                info_rating = {'score': rating / 10}
+                info_rating = {'score': rating / 10, 'source': 'Kitsu'}
         except (TypeError, ValueError):
             pass
         if not info_rating and anilist_res and anilist_res.get('averageScore'):
-            info_rating = {'score': anilist_res.get('averageScore') / 10.0}
+            info_rating = {'score': anilist_res.get('averageScore') / 10.0, 'source': 'AniList'}
             if anilist_res.get('stats') and anilist_res['stats'].get('scoreDistribution'):
                 total_votes = sum([score['amount'] for score in anilist_res['stats']['scoreDistribution']])
                 info_rating['votes'] = total_votes

@@ -181,6 +181,7 @@ def get_next_up_meta(mal_id, episode_num):
                     episode_meta['image'] = image.get('thumb') or image.get('icon')
                     if info.get('rating'):
                         episode_meta['rating'] = info['rating'].get('score')
+                        episode_meta['rating_source'] = info['rating'].get('source', '')
 
                     # If we have good data, return early
                     if episode_meta['title'] and episode_meta['title'] != f'Episode {episode_num}':

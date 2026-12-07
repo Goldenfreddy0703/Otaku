@@ -563,9 +563,15 @@ def set_videotags(li, info):
         vinfo.setMpaa(mpaa)
     if rating := info.get('rating'):
         if isinstance(rating, dict):
-            vinfo.setRating(rating.get('score', 0), rating.get('votes', 0))
+            source = rating.get('source') or ''
+            # Named rating (ListItem.Rating(mal) etc.) plus RatingSource, so skins can say where the score is from
+            vinfo.setRating(rating.get('score', 0), rating.get('votes', 0), source.lower(), True)
+            if source:
+                li.setProperty('RatingSource', source)
         else:
             vinfo.setRating(0, 0)
+    for source, score in (info.get('scores') or {}).items():
+        li.setProperty(f'Rating.{source}', f'{float(score):.1f}' if score else '-')  # one per enabled score source
     if season := info.get('season'):
         vinfo.setSeason(int(season))
     if episode := info.get('episode'):
@@ -714,6 +720,8 @@ def schedule_next_page_prefetch(items, prefetch_callable):
 
 
 def bulk_draw_items(video_data):
+    from resources.lib.ui import scores
+    safe_call(scores.apply_preferred, video_data, log_msg='Score sources failed')
     list_items = bulk_dir_list(video_data, True)
     return xbmcplugin.addDirectoryItems(HANDLE, list_items)
 

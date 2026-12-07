@@ -629,6 +629,26 @@
 						<dependency type="visible" setting="browser.api">anilist</dependency>
 					</dependencies>
 				</setting>
+				<setting id="general.score.mal" type="boolean" label="30491" help="30495">
+					<level>0</level>
+					<default>false</default>
+					<control type="toggle"/>
+				</setting>
+				<setting id="general.score.anilist" type="boolean" label="30492" help="30495">
+					<level>0</level>
+					<default>false</default>
+					<control type="toggle"/>
+				</setting>
+				<setting id="general.score.kitsu" type="boolean" label="30493" help="30495">
+					<level>0</level>
+					<default>false</default>
+					<control type="toggle"/>
+				</setting>
+				<setting id="general.score.anidb" type="boolean" label="30494" help="30496">
+					<level>0</level>
+					<default>false</default>
+					<control type="toggle"/>
+				</setting>
 
 
 
