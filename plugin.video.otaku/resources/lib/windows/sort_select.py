@@ -487,7 +487,7 @@ def _audio_channels_key(source):
 
 
 def _normalize_keyword_text(value):
-    return re.sub(r'[^a-z0-9]', '', str(value or '').lower())
+    return re.sub(r'[\W_]+', '', str(value or '').lower())
 
 
 def query_titles(query):
