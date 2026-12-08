@@ -2016,3 +2016,11 @@ msgstr ""
 msgctxt "#30501"
 msgid "Prefetch Airing Calendar on Startup"
 msgstr ""
+
+msgctxt "#30502"
+msgid "Release Keyword Priority"
+msgstr ""
+
+msgctxt "#30503"
+msgid "Comma-separated keywords, highest priority first (e.g. Erai-raws, SubsPlease, Judas). Add 'keywords' to Sort Sourcing to use them."
+msgstr ""

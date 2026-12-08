@@ -1,11 +1,12 @@
 import os
 import json
+import re
 
 from resources.lib.windows.base_window import BaseWindow
 from resources.lib.ui import control
 
 # Define available sort methods
-SORT_METHODS = ['none', 'source type', 'debrid provider', 'audio', 'subtitles', 'resolution', 'size', 'seeders', 'audio channels', 'provider']
+SORT_METHODS = ['none', 'source type', 'debrid provider', 'audio', 'subtitles', 'resolution', 'size', 'seeders', 'audio channels', 'provider', 'keywords']
 
 # Define sort options for each category
 SORT_OPTIONS = {
@@ -19,7 +20,8 @@ SORT_OPTIONS = {
     "resolution": [],
     "size": [],
     "seeders": [],
-    "audio channels": []
+    "audio channels": [],
+    "keywords": []
 }
 
 # Define audio type mapping
@@ -329,6 +331,14 @@ def load_sort_options():
 sort_options = load_sort_options()
 
 
+def _method_name(midx):
+    """Sort method name for a saved index; unknown indexes (e.g. from a newer version) mean 'none'."""
+    try:
+        return SORT_METHODS[int(midx)]
+    except (IndexError, TypeError, ValueError):
+        return 'none'
+
+
 def _setting_category(setting_key):
     """'source type.2' -> 'source type'; 'sortmethod.1' -> 'sortmethod'."""
     return setting_key.rsplit('.', 1)[0]
@@ -476,7 +486,48 @@ def _audio_channels_key(source):
     return {2: 3, 1: 2, 0: 1}.get(c, 0)
 
 
-def _build_sort_key_tuples(opts):
+def _normalize_keyword_text(value):
+    return re.sub(r'[^a-z0-9]', '', str(value or '').lower())
+
+
+def query_titles(query):
+    """'(Dandadan)|(Dan Da Dan)' -> ['Dandadan', 'Dan Da Dan']"""
+    return [t.strip().strip('()').strip() for t in str(query or '').split('|') if t.strip().strip('()').strip()]
+
+
+def _show_names(titles):
+    from resources.lib.ui import utils
+    names = set()
+    for title in titles or []:
+        for name in (title, utils.strip_season_tokens(title, parts=True)):
+            name = _normalize_keyword_text(name)
+            if len(name) >= 3:
+                names.add(name)
+    return names
+
+
+def release_keywords():
+    """Keywords from 'general.sort.keywords', highest priority first."""
+    keywords = [_normalize_keyword_text(k) for k in control.getSetting('general.sort.keywords').split(',')]
+    return [k for k in keywords if k]
+
+
+def _release_keyword_key(source, keywords, show_names=None):
+    # The first keyword found in the release title wins; no match ranks last.
+    # Uncached torrents never get a boost, so auto-play doesn't stop at a cache prompt.
+    if source.get('cached') is False:
+        return 0
+    title = _normalize_keyword_text(source.get('release_title'))
+    # Only boost releases that name the show, so another show's batch from the same group can't win
+    if show_names and not any(name in title for name in show_names):
+        return 0
+    for idx, keyword in enumerate(keywords):
+        if keyword in title:
+            return len(keywords) - idx
+    return 0
+
+
+def _build_sort_key_tuples(opts, titles=None):
     """
     Seren-style tuple sort: each key returns a value where *higher* is better.
     First 'none' sort row ends the chain (matching Seren's SourceSorter); rows
@@ -484,8 +535,7 @@ def _build_sort_key_tuples(opts):
     """
     tuples = []
     for level in range(1, 10):
-        midx = int(opts.get(f'sortmethod.{level}', 0))
-        name = SORT_METHODS[midx]
+        name = _method_name(opts.get(f'sortmethod.{level}', 0))
         if name == 'none':
             break
         reverse = bool(opts.get(f'sortmethod.{level}.reverse', False))
@@ -513,10 +563,14 @@ def _build_sort_key_tuples(opts):
             tuples.append((_seeders_key, reverse))
         elif name == 'audio channels':
             tuples.append((_audio_channels_key, reverse))
+        elif name == 'keywords':
+            keywords = release_keywords()
+            names = _show_names(titles)
+            tuples.append((lambda s, k=keywords, n=names: _release_keyword_key(s, k, n), reverse))
     return tuples
 
 
-def sort_sources_list(sources_list, sort_options_dict=None):
+def sort_sources_list(sources_list, sort_options_dict=None, titles=None):
     """
     Sort streams like Seren: stable tie-break on title, then one multi-key descending sort.
     Always reads fresh JSON unless sort_options_dict is passed.
@@ -524,7 +578,7 @@ def sort_sources_list(sources_list, sort_options_dict=None):
     if not sources_list:
         return []
     opts = sort_options_dict if sort_options_dict is not None else load_sort_options()
-    tuples = _build_sort_key_tuples(opts)
+    tuples = _build_sort_key_tuples(opts, titles)
     if not tuples:
         return sources_list
     ordered = sorted(sources_list, key=lambda s: (s.get('release_title') or '').lower())
@@ -657,7 +711,7 @@ class SortSelect(BaseWindow):
 
     def cycle_info(self, level, idx):
         sort_method = f"sortmethod.{level}"
-        method = SORT_METHODS[self.sort_options[sort_method]]
+        method = _method_name(self.sort_options[sort_method])
         setting = sort_method if idx == 0 else f'{method}.{idx}'
         current = self.sort_options[setting]
         category = _setting_category(setting)
@@ -673,11 +727,7 @@ class SortSelect(BaseWindow):
 
     def populate_list(self, level):
         sort_method_key = f'sortmethod.{level}'
-        try:
-            midx = int(self.sort_options[sort_method_key])
-        except (KeyError, TypeError, ValueError):
-            midx = 0
-        method = SORT_METHODS[midx]
+        method = _method_name(self.sort_options.get(sort_method_key, 0))
         options = SORT_OPTIONS[method]
         loops = len(options) + 1
 
