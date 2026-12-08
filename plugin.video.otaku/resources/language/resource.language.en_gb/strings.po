@@ -2028,3 +2028,19 @@ msgstr ""
 msgctxt "#30504"
 msgid "Add keywords"
 msgstr ""
+
+msgctxt "#30505"
+msgid "Include Keywords"
+msgstr ""
+
+msgctxt "#30506"
+msgid "AND: a release title must contain every include keyword. OR: it must contain at least one. Exclude keywords always remove a source."
+msgstr ""
+
+msgctxt "#30507"
+msgid "Comma-separated keywords a release title must contain, e.g. 1080p, dual audio. Not case-sensitive."
+msgstr ""
+
+msgctxt "#30508"
+msgid "Comma-separated keywords that remove a source when its release title contains any of them, e.g. HEVC, CAM. Not case-sensitive."
+msgstr ""

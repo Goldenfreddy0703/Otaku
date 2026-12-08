@@ -8,7 +8,7 @@ from resources.lib.pages import (
     animepahe, anikoto, animixplay, hianime, watchnixtoons2, localfiles,
     animeworld, seadex, tsukihime
 )
-from resources.lib.ui import control, database
+from resources.lib.ui import control, database, source_utils
 from resources.lib.windows.get_sources_window import GetSources
 from resources.lib.windows import sort_select
 
@@ -294,41 +294,12 @@ class Sources(GetSources):
 
         # Filter by release title
         if control.getBool('general.release_title_filter.enabled'):
-            release_title_filter1 = control.getSetting('general.release_title_filter.value1')
-            release_title_filter2 = control.getSetting('general.release_title_filter.value2')
-            release_title_filter3 = control.getSetting('general.release_title_filter.value3')
-            release_title_filter4 = control.getSetting('general.release_title_filter.value4')
-            release_title_filter5 = control.getSetting('general.release_title_filter.value5')
-
-            # Get the new settings
-            exclude_filter1 = control.getBool('general.release_title_filter.exclude1')
-            exclude_filter2 = control.getBool('general.release_title_filter.exclude2')
-            exclude_filter3 = control.getBool('general.release_title_filter.exclude3')
-            exclude_filter4 = control.getBool('general.release_title_filter.exclude4')
-            exclude_filter5 = control.getBool('general.release_title_filter.exclude5')
-
-            _combined = combined
-            release_title_logic = control.getInt('general.release_title_filter.logic')
-            if release_title_logic == 0:
-                # AND filter (case-insensitive)
-                combined = [
-                    i for i in _combined
-                    if (not exclude_filter1 or release_title_filter1.lower() not in i['release_title'].lower())
-                    and (not exclude_filter2 or release_title_filter2.lower() not in i['release_title'].lower())
-                    and (not exclude_filter3 or release_title_filter3.lower() not in i['release_title'].lower())
-                    and (not exclude_filter4 or release_title_filter4.lower() not in i['release_title'].lower())
-                    and (not exclude_filter5 or release_title_filter5.lower() not in i['release_title'].lower())
-                ]
-            if release_title_logic == 1:
-                # OR filter (case-insensitive)
-                combined = [
-                    i for i in _combined
-                    if (release_title_filter1 != "" and (exclude_filter1 ^ (release_title_filter1.lower() in i['release_title'].lower())))
-                    or (release_title_filter2 != "" and (exclude_filter2 ^ (release_title_filter2.lower() in i['release_title'].lower())))
-                    or (release_title_filter3 != "" and (exclude_filter3 ^ (release_title_filter3.lower() in i['release_title'].lower())))
-                    or (release_title_filter4 != "" and (exclude_filter4 ^ (release_title_filter4.lower() in i['release_title'].lower())))
-                    or (release_title_filter5 != "" and (exclude_filter5 ^ (release_title_filter5.lower() in i['release_title'].lower())))
-                ]
+            combined = source_utils.filter_release_titles(
+                combined,
+                source_utils.parse_keywords(control.getSetting('general.release_title_filter.include')),
+                source_utils.parse_keywords(control.getSetting('general.release_title_filter.exclude')),
+                control.getInt('general.release_title_filter.logic') == 0
+            )
 
         sortedList = [x for x in sortedList if x in combined or x in embed_list or x in cloud_files or x in local_files]
 

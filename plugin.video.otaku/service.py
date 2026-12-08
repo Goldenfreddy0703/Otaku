@@ -290,6 +290,35 @@ def version_check():
         control.log(f"### {reuselang} Re-uselanguageinvoker")
 
 
+def migrate_release_title_filters():
+    """Merge the old per-slot release title filters into the include/exclude keyword lists.
+
+    Reads Kodi directly: the window-property cache can still hold values from before an update.
+    """
+    try:
+        include = [k.strip() for k in control.settings.getString('general.release_title_filter.include').split(',') if k.strip()]
+        exclude = [k.strip() for k in control.settings.getString('general.release_title_filter.exclude').split(',') if k.strip()]
+        migrated = False
+        for n in range(1, 6):
+            value_id = f'general.release_title_filter.value{n}'
+            exclude_id = f'general.release_title_filter.exclude{n}'
+            value = control.settings.getString(value_id).strip()
+            if value:
+                target = exclude if control.settings.getBool(exclude_id) else include
+                if value.lower() not in [k.lower() for k in target]:
+                    target.append(value)
+                migrated = True
+            if value or control.settings.getBool(exclude_id):
+                control.setSetting(value_id, '')
+                control.setBool(exclude_id, False)
+        if migrated:
+            control.setSetting('general.release_title_filter.include', ', '.join(include))
+            control.setSetting('general.release_title_filter.exclude', ', '.join(exclude))
+            control.log('### Migrated release title filters to keyword lists')
+    except Exception as e:
+        control.log(f'Failed to migrate release title filters: {e}', 'warning')
+
+
 def load_settings():
     """Load settings into Kodi window properties by parsing settings.xml."""
     import xml.etree.ElementTree as ET
@@ -347,6 +376,7 @@ class Monitor(xbmc.Monitor):
 
 if __name__ == "__main__":
     control.log('##################  RUNNING MAINTENANCE  ######################')
+    migrate_release_title_filters()
     if control.getBool('general.kodi.cache'):
         load_settings()
     control.process_context()

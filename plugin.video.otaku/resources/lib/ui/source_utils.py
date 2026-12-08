@@ -460,6 +460,29 @@ def filter_kwargs(hints):
     return {'season_source': hints.get('season_source'), 'absolute_episode': hints.get('absolute_episode'), 'alt_season': hints.get('alt_season')}
 
 
+def parse_keywords(text):
+    """Split a comma-separated keyword setting into lowercase, non-empty keywords."""
+    return [k.strip().lower() for k in (text or '').split(',') if k.strip()]
+
+
+def filter_release_titles(sources, include, exclude, match_all):
+    """Keep sources whose release title has the include keywords and none of the exclude keywords.
+
+    match_all: every include keyword must be present (AND), otherwise at least one (OR).
+    """
+    kept = []
+    for source in sources:
+        title = (source.get('release_title') or '').lower()
+        if include:
+            matches = [k in title for k in include]
+            if not (all(matches) if match_all else any(matches)):
+                continue
+        if any(k in title for k in exclude):
+            continue
+        kept.append(source)
+    return kept
+
+
 def get_release_info(res):
     """getInfo for a scraped release, flagging a season the filter could not confirm."""
     info = getInfo(res['name'])
