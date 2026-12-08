@@ -2024,3 +2024,7 @@ msgstr ""
 msgctxt "#30503"
 msgid "Comma-separated keywords, highest priority first (e.g. Erai-raws, SubsPlease, Judas). Add 'keywords' to Sort Sourcing to use them."
 msgstr ""
+
+msgctxt "#30504"
+msgid "Add keywords"
+msgstr ""

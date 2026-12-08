@@ -506,6 +506,11 @@ def _show_names(titles):
     return names
 
 
+def keyword_labels():
+    """Keywords as typed in 'general.sort.keywords', for display."""
+    return [k.strip() for k in control.getSetting('general.sort.keywords').split(',') if _normalize_keyword_text(k)]
+
+
 def release_keywords():
     """Keywords from 'general.sort.keywords', highest priority first."""
     keywords = [_normalize_keyword_text(k) for k in control.getSetting('general.sort.keywords').split(',')]
@@ -693,9 +698,24 @@ class SortSelect(BaseWindow):
         elif control_id in [1111, 2222, 3333, 4444, 5555, 6666, 7777, 8888]:
             self.handle_reverse(int(control_id / 1111))
         else:
-            self.cycle_info(int(control_id / 1000), (control_id % 1000) - 1)
+            level, idx = int(control_id / 1000), (control_id % 1000) - 1
+            if idx > 0 and _method_name(self.sort_options.get(f'sortmethod.{level}', 0)) == 'keywords':
+                self.edit_keywords()
+            else:
+                self.cycle_info(level, idx)
             self.populate_all_lists()
             self.setFocusId(control_id)
+
+    @staticmethod
+    def edit_keywords():
+        import xbmc
+        keyboard = xbmc.Keyboard(control.getSetting('general.sort.keywords'), control.lang(30502), False)
+        keyboard.doModal()
+        if keyboard.isConfirmed():
+            text = keyboard.getText().strip()
+            control.setSetting('general.sort.keywords', text)
+            # The service refreshes its window-property cache later; update it now so the row redraws right away
+            control.homeWindow.setProperty(f'{control.ADDON_ID}_general.sort.keywords', text)
 
     def reset_properties(self):
         for x in range(1, 9):
@@ -729,6 +749,9 @@ class SortSelect(BaseWindow):
         sort_method_key = f'sortmethod.{level}'
         method = _method_name(self.sort_options.get(sort_method_key, 0))
         options = SORT_OPTIONS[method]
+        if method == 'keywords':
+            # Shows the keywords in priority order (or a hint when none are set); clicking one edits them
+            options = keyword_labels()[:7] or [control.lang(30504)]
         loops = len(options) + 1
 
         last_skip = False
@@ -751,7 +774,7 @@ class SortSelect(BaseWindow):
             else:
                 if not options:
                     continue
-                label = options[self.sort_options[f'{method}.{idx}']]
+                label = options[idx - 1] if method == 'keywords' else options[self.sort_options[f'{method}.{idx}']]
                 self.setProperty(label_prop, label)
                 if label == 'none' and method in (
                     'source type',
