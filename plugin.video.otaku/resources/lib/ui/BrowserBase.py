@@ -50,6 +50,14 @@ class BrowserBase(object):
         return [utils.allocate_item(name, next_url, True, False, [], 'next.png', {'plot': name}, 'next.png')]
 
     @staticmethod
+    def mal_list_score(res):
+        """(score, votes) from a MAL/Tenrai anime entry for the score sources; (0, 0) when MAL has no score yet."""
+        score = res.get('score')
+        if not isinstance(score, (int, float)) or not score:
+            return 0, 0
+        return float(score), res['scored_by'] if isinstance(res.get('scored_by'), int) else 0
+
+    @staticmethod
     def open_completed():
         import json
         try:

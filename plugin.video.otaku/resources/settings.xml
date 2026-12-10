@@ -631,7 +631,7 @@
 				</setting>
 				<setting id="general.score.mal" type="boolean" label="30491" help="30495">
 					<level>0</level>
-					<default>false</default>
+					<default>true</default>
 					<control type="toggle"/>
 				</setting>
 				<setting id="general.score.anilist" type="boolean" label="30492" help="30495">

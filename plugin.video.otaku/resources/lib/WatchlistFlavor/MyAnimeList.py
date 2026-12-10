@@ -635,6 +635,8 @@ class MyAnimeListWLF(WatchlistFlavorBase):
         }
         if info_rating:
             info['rating'] = info_rating
+        # The list asks MAL for 'mean', which MAL leaves out when a show has no score yet
+        info['list_scores'] = {'MAL': (float(rating), 0) if isinstance(rating, (float, int)) and rating else (0, 0)}
         if playcount:
             info['playcount'] = playcount
         if premiered:

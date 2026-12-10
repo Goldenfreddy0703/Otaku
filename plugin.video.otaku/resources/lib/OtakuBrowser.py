@@ -866,6 +866,8 @@ class OtakuBrowser(BrowserBase):
         }
         if info_rating:
             info['rating'] = info_rating
+        if mal_res and 'score' in mal_res:
+            info['list_scores'] = {'MAL': self.mal_list_score(mal_res)}
         if playcount:
             info['playcount'] = playcount
         if premiered:

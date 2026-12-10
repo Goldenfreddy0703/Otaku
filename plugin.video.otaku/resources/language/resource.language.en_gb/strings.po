@@ -1994,7 +1994,7 @@ msgid "Use Kitsu score"
 msgstr ""
 
 msgctxt "#30494"
-msgid "Use AniDB score"
+msgid "Use AniDB episode scores"
 msgstr ""
 
 msgctxt "#30495"
@@ -2002,7 +2002,7 @@ msgid "Rates shows and movies with this source's score, and episodes with their 
 msgstr ""
 
 msgctxt "#30496"
-msgid "Same as the others, with AniDB's scores. AniDB allows one request every few seconds, so show scores fill in over a few loads."
+msgid "Adds each episode's AniDB score next to the other sources turned on. Shows and movies get no AniDB score: AniDB allows one request every few seconds, too slow for lists."
 msgstr ""
 
 msgctxt "#30497"
