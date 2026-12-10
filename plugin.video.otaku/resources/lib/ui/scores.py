@@ -10,21 +10,25 @@ in settings, every list item gets a score from each of them:
   set_videotags exposes as ListItem.Property(Rating.MAL) and so on: "7.8", or
   "-" when the source has no score for it.
 - AniList and Kitsu are left out on episode rows: they have no episode scores.
+- AniDB only rates episodes: its show scores need one AniDB request per show,
+  and AniDB allows one every 4 seconds, far too slow for a list.
 - info['rating'] becomes the first source with a score, so skins that only read
   ListItem.Rating still show one consistent score.
 
 Fetching:
+- A list's own scores are used first: a MAL list that has no score for a show
+  means MAL has none, so that show isn't looked up again. They're cached too,
+  so other lists can reuse them.
 - AniList and Kitsu show scores come in batches.
 - MAL show scores take one request per show, MAL episode scores one request
   per 100 episodes; at most MAX_MAL_FETCHES of these per list.
-- AniDB episode ratings come from AniZip, one request per show.
-- AniDB show ratings take an AniDB request per show, and AniDB allows one every
-  4 seconds, so at most MAX_ANIDB_FETCHES per list. Episode ratings that come
-  with those requests (or an AniDB episode list) are stored too.
+- AniDB episode ratings come from AniZip, one request per show. Ratings that
+  come with an AniDB episode list are stored too.
 - A source with no ID for a show (none in the mappings) is left out for it. IDs
   missing from the mappings DB come from AniZip, at most MAX_MAPPING_FETCHES
   per list.
-- Everything is cached, including "no score" results. A source that hasn't been
+- Everything is cached, including "no score" results: show scores of finished
+  shows for FINISHED_CACHE_HOURS, everything else for CACHE_HOURS. A source that hasn't been
   fetched yet (allowance used up, service down) is left out until a later load
   fetches it, and the first failure stops that source for the rest of the list.
 """
@@ -41,16 +45,14 @@ SOURCES = (
     ('MAL', 'general.score.mal', True, True),
     ('AniList', 'general.score.anilist', True, False),
     ('Kitsu', 'general.score.kitsu', True, False),
-    ('AniDB', 'general.score.anidb', True, True),
+    ('AniDB', 'general.score.anidb', False, True),
 )
 CACHE_HOURS = 24
-ANIDB_CACHE_HOURS = 72  # AniDB asks clients not to fetch the same anime more than once a day
+FINISHED_CACHE_HOURS = 24 * 7  # a finished show's score barely moves
 MAX_MAL_FETCHES = 10
-MAX_ANIDB_FETCHES = 2
 MAX_ANIZIP_FETCHES = 30
 MAX_MAPPING_FETCHES = 10
 TIMEOUT = 5
-ANIDB_MAX_WAIT = 4  # seconds a list waits for an AniDB slot before leaving AniDB to a later load
 MAL_EPISODES_PER_PAGE = 100
 
 ANILIST_URL = 'https://graphql.anilist.co'
@@ -89,7 +91,7 @@ def apply_preferred(video_data):
     if not shows and not episodes:
         return
 
-    budget = {'MAL': MAX_MAL_FETCHES, 'AniDB': MAX_ANIDB_FETCHES, 'AniZip': MAX_ANIZIP_FETCHES, 'Mappings': MAX_MAPPING_FETCHES}
+    budget = {'MAL': MAX_MAL_FETCHES, 'AniZip': MAX_ANIZIP_FETCHES, 'Mappings': MAX_MAPPING_FETCHES}
     show_scores = {name: _show_scores(name, shows, budget) for name, _, for_shows, _ in sources if for_shows and shows}
     episode_scores = {name: _episode_scores(name, episodes, budget) for name, _, _, for_episodes in sources if for_episodes and episodes}
 
@@ -127,16 +129,35 @@ def _set_scores(info, found, keep_from):
 
 def _show_scores(source, shows, budget):
     """{mal_id: (score, votes)} for the shows this source has an answer for."""
-    found = {}
+    found, listed = {}, {}
     for mal_id, infos in shows.items():
-        # Reuse the list's own score when it comes from this source
+        # Reuse the list's own score for this source, including "no score"
+        own = (infos[0].get('list_scores') or {}).get(source)
         rating = infos[0].get('rating')
-        if isinstance(rating, dict) and rating.get('source') == source and rating.get('score'):
+        if own is not None:
+            listed[mal_id] = tuple(own)
+        elif isinstance(rating, dict) and rating.get('source') == source and rating.get('score'):
             found[mal_id] = (rating['score'], rating.get('votes', 0))
+    if listed:
+        control.safe_call(_store_listed, source, listed, log_msg=f'{source} score cache failed')
+        found.update(listed)
     missing = [mal_id for mal_id in shows if mal_id not in found]
     if missing:
-        found.update(control.safe_call(get_show_scores, source, missing, budget, default={}, log_msg=f'{source} score lookup failed'))
+        finished = {mal_id for mal_id in missing if _finished(shows[mal_id][0])}
+        found.update(control.safe_call(get_show_scores, source, missing, budget, finished, default={}, log_msg=f'{source} score lookup failed'))
     return found
+
+
+def _finished(info):
+    """True for a show that has finished airing, in any list's wording ('Finished Airing', 'FINISHED', ...)."""
+    return str(info.get('status') or '').lower().replace(' ', '_') in ('finished_airing', 'finished', 'ended')
+
+
+def _store_listed(source, listed):
+    """Cache the scores a list came with, so lists without them reuse them; only new or changed ones are written."""
+    keys = {f'score_{source}_{mal_id}': value for mal_id, value in listed.items()}
+    cached = _cached_many(keys, CACHE_HOURS)
+    database.cache_insert_many({key: repr(value) for key, value in keys.items() if tuple(cached.get(key) or ()) != value})
 
 
 def _episode_scores(source, episodes, budget):
@@ -156,15 +177,11 @@ def _episode_scores(source, episodes, budget):
 #  Lookups (cached)
 # ═══════════════════════════════════════════════════════════════════════════
 
-def _hours(source):
-    return ANIDB_CACHE_HOURS if source == 'AniDB' else CACHE_HOURS
-
-
 def _cached_many(keys, hours):
-    """{key: value} for the keys with a fresh cache entry, read in one query."""
+    """{key: value} for the keys with a fresh cache entry, read in one query. hours may be a function of the key."""
     found = {}
     for key, row in database.cache_get_many(keys).items():
-        if database.is_cache_valid(row['date'], hours):
+        if database.is_cache_valid(row['date'], hours(key) if callable(hours) else hours):
             value = control.safe_call(ast.literal_eval, row['value'])
             if value is not None:
                 found[key] = value
@@ -180,8 +197,7 @@ def _store(key, value):
 
 
 def store_anidb(mal_id, show, episodes):
-    """Cache AniDB ratings that came with another AniDB request (e.g. its episode list)."""
-    _store(f'score_AniDB_{mal_id}', show)
+    """Cache AniDB episode ratings that came with another AniDB request (e.g. its episode list)."""
     _store(f'episode_scores_AniDB_{mal_id}', episodes)
 
 
@@ -193,17 +209,20 @@ def _spend(budget, source):
     return True
 
 
-def get_show_scores(source, mal_ids, budget):
-    """{mal_id: (score out of 10, votes)}; (0, 0) when the source has no score, missing when not fetched."""
+def get_show_scores(source, mal_ids, budget, finished=()):
+    """
+    {mal_id: (score out of 10, votes)}; (0, 0) when the source has no score, missing when not fetched.
+    Shows in finished are cached for FINISHED_CACHE_HOURS.
+    """
     keys = {f'score_{source}_{mal_id}': mal_id for mal_id in mal_ids}
-    cached = _cached_many(keys, _hours(source))
+    cached = _cached_many(keys, lambda key: FINISHED_CACHE_HOURS if keys[key] in finished else CACHE_HOURS)
     scores = {keys[key]: tuple(value) for key, value in cached.items()}
     missing = [mal_id for mal_id in mal_ids if mal_id not in scores]
     if missing:
-        fetch = {'MAL': _fetch_mal, 'AniList': _fetch_anilist, 'Kitsu': _fetch_kitsu, 'AniDB': _fetch_anidb_shows}[source]
-        for mal_id, value in fetch(missing, budget).items():
-            _store(f'score_{source}_{mal_id}', value)
-            scores[mal_id] = value
+        fetch = {'MAL': _fetch_mal, 'AniList': _fetch_anilist, 'Kitsu': _fetch_kitsu}[source]
+        fetched = fetch(missing, budget)
+        database.cache_insert_many({f'score_{source}_{mal_id}': repr(value) for mal_id, value in fetched.items()})
+        scores.update(fetched)
     return scores
 
 
@@ -298,33 +317,6 @@ def _mapped_id(mal_id, key, budget):
         if not ids:
             budget['Mappings'] = 0
     return (ids or {}).get(key)
-
-
-def _fetch_anidb(mal_id, budget):
-    """Fetch and cache AniDB's show and episode ratings; None when not fetched."""
-    if not _spend(budget, 'AniDB'):
-        return None
-    from resources.lib.indexers.anidb import ANIDBAPI
-    ratings = ANIDBAPI().get_ratings(mal_id, max_wait=ANIDB_MAX_WAIT)
-    if ratings is None:
-        budget['AniDB'] = 0  # down or banned: don't try again this list
-        return None
-    store_anidb(mal_id, *ratings)
-    return ratings
-
-
-def _fetch_anidb_shows(mal_ids, budget):
-    found = {}
-    for mal_id in mal_ids:
-        if budget['AniDB'] <= 0:
-            break
-        if not _mapped_id(mal_id, 'anidb_id', budget):
-            continue
-        result = _fetch_anidb(mal_id, budget)
-        if result is None:
-            break
-        found[mal_id] = result[0]
-    return found
 
 
 def _prefetch_anizip(mal_ids, budget):

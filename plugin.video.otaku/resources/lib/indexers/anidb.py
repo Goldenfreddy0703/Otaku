@@ -22,12 +22,11 @@ class ANIDBAPI:
         meta_ids = database.get_mappings(mal_id, 'mal_id')
         return meta_ids.get('anidb_id')
 
-    def get_anime(self, anidb_id, max_wait=None):
+    def get_anime(self, anidb_id):
         """
         The AniDB anime XML response, at most one request every 4 seconds.
 
-        Returns None without a request when AniDB banned us recently, or when the next
-        free slot is more than max_wait seconds away.
+        Returns None without a request when AniDB banned us recently.
         """
         import time
         banned = database.cache_get(BAN_CACHE_KEY)
@@ -41,8 +40,6 @@ class ANIDBAPI:
         if last_request > now + STALE_SLOT_SECONDS:
             last_request = 0
         slot = max(now, last_request + 4)
-        if max_wait is not None and slot - now > max_wait:
-            return None
         control.setInt('anidb_last_request', slot)
         if slot > now:
             time.sleep(slot - now)
@@ -75,30 +72,6 @@ class ANIDBAPI:
             if epno is not None and (epno.text or '').isdigit() and score:
                 episodes[int(epno.text)] = (score, control.safe_call(int, rating.get('votes'), default=0))
         return show, episodes
-
-    def get_ratings(self, mal_id, max_wait=None):
-        """
-        Show and episode ratings, out of 10.
-
-        Returns:
-            ((score, votes), {episode: (score, votes)}), with (0, 0) when AniDB has no
-            show rating, or None when the request failed or wasn't sent (AniDB down,
-            banned, no free slot within max_wait seconds, ...).
-        """
-        anidb_id = self.get_anidb_id(mal_id)
-        if not anidb_id:
-            return (0, 0), {}
-        response = self.get_anime(anidb_id, max_wait)
-        root = control.safe_call(ET.fromstring, response.text) if response and response.text else None
-        if root is None:
-            control.log('AniDB ratings unavailable: no response', 'warning')
-            return None
-        if root.tag == 'error':
-            if 'not found' in (root.text or '').lower():
-                return (0, 0), {}
-            control.log(f'AniDB ratings unavailable: {root.text}', 'warning')
-            return None
-        return self.parse_ratings(root)
 
     def get_episode_meta(self, mal_id):
         anidb_id = self.get_anidb_id(mal_id)

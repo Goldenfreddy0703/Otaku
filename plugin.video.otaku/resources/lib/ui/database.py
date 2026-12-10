@@ -289,6 +289,17 @@ def cache_insert(key, value):
     _cache_write(key, value)
 
 
+def cache_insert_many(values):
+    """Write several cache entries ({key: value}) in one transaction."""
+    if not values:
+        return
+    _init_cache_table()
+    now = int(time.time())
+    with SQL(control.cacheFile) as cur:
+        cur.executemany('REPLACE INTO cache (key, value, date) VALUES (?, ?, ?)', [(key, value, now) for key, value in values.items()])
+        cur.connection.commit()
+
+
 def cache_remove(key):
     _cache_delete(key)
 
