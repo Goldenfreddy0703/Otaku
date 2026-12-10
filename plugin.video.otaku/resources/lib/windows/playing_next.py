@@ -1,6 +1,6 @@
 import xbmc
 
-from resources.lib.windows.base_window import BaseWindow
+from resources.lib.windows.base_window import BaseWindow, playback_windows
 from resources.lib.ui import control
 
 
@@ -22,20 +22,27 @@ class PlayingNext(BaseWindow):
     def background_tasks(self):
         """Optimized background task with reduced updates"""
         progress_bar = self.getControl(3014)
-        while not self.closed and self.playing_file == self.player.getPlayingFile():
-            xbmc.sleep(1000)
-            if progress_bar:
-                try:
-                    percent = ((self.total_time - int(self.player.getTime())) / self.duration) * 100
-                    if percent < 2:
+        try:
+            while not self.closed and self.playing_file == self.player.getPlayingFile():
+                xbmc.sleep(1000)
+                if progress_bar:
+                    try:
+                        percent = ((self.total_time - int(self.player.getTime())) / self.duration) * 100
+                        if percent < 2:
+                            break
+                        progress_bar.setPercent(percent)
+                    except Exception:
                         break
-                    progress_bar.setPercent(percent)
-                except Exception:
-                    break
+        except RuntimeError:
+            pass  # playback stopped while the overlay was open
         self.close()
 
     def doModal(self):
-        super(PlayingNext, self).doModal()
+        playback_windows.add(self)
+        try:
+            super(PlayingNext, self).doModal()
+        finally:
+            playback_windows.discard(self)
 
     def close(self):
         # If no user action was taken, perform the default action.

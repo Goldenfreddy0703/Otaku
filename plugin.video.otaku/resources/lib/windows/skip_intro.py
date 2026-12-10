@@ -1,7 +1,7 @@
 import xbmc
 
 from resources.lib.ui import control
-from resources.lib.windows.base_window import BaseWindow
+from resources.lib.windows.base_window import BaseWindow, playback_windows
 
 
 class SkipIntro(BaseWindow):
@@ -21,17 +21,24 @@ class SkipIntro(BaseWindow):
 
     def background_tasks(self):
         """Optimized background task with longer sleep intervals"""
-        self.current_time = int(self.player.getTime())
-        while self.total_time - self.current_time > 2 and not self.closed and self.playing_file == self.player.getPlayingFile():
+        try:
             self.current_time = int(self.player.getTime())
-            if self.current_time > self.skipintro_end_skip_time:
-                self.close()
-                break
-            xbmc.sleep(1000)  # Check every second
+            while self.total_time - self.current_time > 2 and not self.closed and self.playing_file == self.player.getPlayingFile():
+                self.current_time = int(self.player.getTime())
+                if self.current_time > self.skipintro_end_skip_time:
+                    self.close()
+                    break
+                xbmc.sleep(1000)  # Check every second
+        except RuntimeError:
+            pass  # playback stopped while the overlay was open
         self.close()
 
     def doModal(self):
-        super(SkipIntro, self).doModal()
+        playback_windows.add(self)
+        try:
+            super(SkipIntro, self).doModal()
+        finally:
+            playback_windows.discard(self)
 
     def close(self):
         self.closed = True

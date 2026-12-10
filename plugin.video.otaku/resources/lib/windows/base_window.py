@@ -7,6 +7,18 @@ from resources.lib.ui import control, database
 # Session-based cache for artwork selections to avoid repeated random.choice() calls
 _artwork_cache = {}
 
+# Playback overlays (skip intro, playing next) that are open right now
+playback_windows = set()
+
+
+def close_playback_windows():
+    """Close only Otaku's own playback overlays, so other add-ons' dialogs (e.g. Trakt's rating prompt) stay open."""
+    for window in list(playback_windows):
+        window.closed = True
+        window.actioned = True  # playback is over, so skip the overlay's default action (e.g. pause)
+        xbmcgui.WindowXMLDialog.close(window)
+    playback_windows.clear()
+
 
 class BaseWindow(xbmcgui.WindowXMLDialog):
     def __init__(self, xml_file, location, actionArgs=None):
