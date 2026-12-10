@@ -237,25 +237,52 @@ def get_anizip_summary(mal_id):
     return database.get(_fetch_anizip_summary, 24, mal_id, key='anizip_summary') or {}
 
 
-def _fetch_prequel(mal_id):
+# MAL types that count as a series season; MAL lists AniList's TV_SHORT as TV.
+_SERIES_TYPES = ('TV', 'ONA')
+
+
+def _mal_data(path):
+    """'data' of a Jikan-compatible MAL API response, or None when the request failed."""
     from resources.lib.ui import client
-    query = '''query ($idMal: Int) { Media(idMal: $idMal, type: ANIME) { relations { edges {
-        relationType node { idMal format episodes } } } } }'''
+    response = client.get(f'{control.MAL_API_BASE_URL}/{path}')
+    if not response or not response.ok:
+        return None
+    return control.safe_json(response).get('data')
+
+
+def _fetch_prequels(mal_id):
+    relations = _mal_data(f'anime/{mal_id}/relations')
+    if relations is None:
+        return None  # not cached, so it is retried
+    return [entry['mal_id'] for relation in relations if relation.get('relation') == 'Prequel'
+            for entry in relation.get('entry') or [] if entry.get('type') == 'anime' and entry.get('mal_id')]
+
+
+def get_prequels(mal_id):
+    """MAL IDs of a show's prequels, from MAL's own relations.
+
+    MAL rather than AniList: AniList splits parts and seasons into entries that don't
+    line up with MAL's, and every other ID and episode number in Otaku is MAL's.
+    """
+    return database.get(_fetch_prequels, 24, mal_id, key='mal_prequels') or []
+
+
+def _fetch_prequel(mal_id):
     try:
-        response = client.post('https://graphql.anilist.co', json_data={'query': query, 'variables': {'idMal': mal_id}})
-        edges = response.json()['data']['Media']['relations']['edges']
+        for prequel_id in get_prequels(mal_id):
+            anime = _mal_data(f'anime/{prequel_id}')
+            if anime is None:
+                return None
+            if anime.get('type') in _SERIES_TYPES:
+                return {'mal_id': prequel_id, 'episodes': anime.get('episodes')}
     except Exception as e:
         control.log(f'Prequel lookup failed for {mal_id}: {e}', 'warning')
         return None
-    for edge in edges:
-        node = edge.get('node') or {}
-        if edge.get('relationType') == 'PREQUEL' and node.get('idMal') and node.get('format') in ('TV', 'TV_SHORT', 'ONA'):
-            return {'mal_id': node['idMal'], 'episodes': node.get('episodes')}
-    return None
+    return {}  # no series prequel; cached like a found one
 
 
 def get_prequel(mal_id):
-    return database.get(_fetch_prequel, 24, mal_id, key='prequel') or {}
+    return database.get(_fetch_prequel, 24, mal_id, key='mal_prequel') or {}
 
 
 def continuation_offset(mal_id, titles):
