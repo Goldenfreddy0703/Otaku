@@ -1808,6 +1808,16 @@
 						<close>true</close>
 					</control>
 				</setting>
+				<setting id="general.sort.keywords" type="string" label="30502" help="30503">
+					<level>0</level>
+					<default/>
+					<constraints>
+						<allowempty>true</allowempty>
+					</constraints>
+					<control type="edit" format="string">
+						<heading>30502</heading>
+					</control>
+				</setting>
 				<setting id="source.select.view_mode" type="string" label="30487" help="">
 					<level>0</level>
 					<default>both</default>

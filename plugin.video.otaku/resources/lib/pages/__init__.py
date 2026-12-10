@@ -175,7 +175,7 @@ class Sources(GetSources):
         if len(self.torrentSources) + len(self.hosterSources) + len(self.embedSources) + len(self.cloud_files) + len(self.local_files) == 0:
             self.return_data = []
         else:
-            self.return_data = self.sortSources(self.torrentSources, self.hosterSources, self.embedSources, self.cloud_files, self.local_files, media_type, duration)
+            self.return_data = self.sortSources(self.torrentSources, self.hosterSources, self.embedSources, self.cloud_files, self.local_files, media_type, duration, sort_select.query_titles(query))
         self.close()
         return self.return_data
 
@@ -252,7 +252,7 @@ class Sources(GetSources):
                 control.setInt(f'{prefix}.skipoutro.end', int(outro['end']))
 
     @staticmethod
-    def sortSources(torrent_list, hoster_list, embed_list, cloud_files, local_files, media_type, duration):
+    def sortSources(torrent_list, hoster_list, embed_list, cloud_files, local_files, media_type, duration, titles=None):
         all_list = torrent_list + hoster_list + embed_list + cloud_files + local_files
         sortedList = [x for x in all_list if control.getInt('general.minResolution') <= x['quality'] <= control.getInt('general.maxResolution')]
 
@@ -367,7 +367,7 @@ class Sources(GetSources):
                 sortedList = [i for i in sortedList if i['lang'] in [0, 1, 3]]
 
         # Sort sources (Seren-style composite keys; fresh sort_options.json)
-        sortedList = sort_select.sort_sources_list(sortedList)
+        sortedList = sort_select.sort_sources_list(sortedList, titles=titles)
 
         return sortedList
 
