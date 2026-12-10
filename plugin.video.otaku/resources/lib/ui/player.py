@@ -20,6 +20,7 @@ import json
 from resources.lib.ui import control, database, source_utils
 from resources.lib.endpoints import aniskip, anime_skip
 from resources.lib import indexers
+from resources.lib.windows.base_window import close_playback_windows
 
 
 def _lang3(code):
@@ -128,7 +129,8 @@ class WatchlistPlayer(player):
     # ── Playback Callbacks ────────────────────────────────────────────────
 
     def onPlayBackStopped(self):
-        control.closeAllDialogs()
+        close_playback_windows()
+        control.closeBusyDialog()
         playList.clear()
         if self.context and self.path:
             if 10 < self.getWatchedPercent() < 90:
@@ -148,7 +150,8 @@ class WatchlistPlayer(player):
                 control.jsonrpc(query)
 
     def onPlayBackEnded(self):
-        control.closeAllDialogs()
+        close_playback_windows()
+        control.closeBusyDialog()
 
     def onPlayBackError(self):
         control.closeAllDialogs()
