@@ -707,6 +707,8 @@ class MyAnimeListWLF(WatchlistFlavorBase):
             new = caught_up.new_episodes(mal_id, eps_watched, known, res['list_status'].get('updated_at'), nxt.get('airingAt'))
             if new:
                 item['properties']['NewEpisodes'] = new  # aired since you last caught up
+            if control.getBool('widget.airing.info'):
+                item['properties'].update(airing_info.build_properties(mal_id, anilist_res, res['node'].get('status'), eps))
         return item
 
     def get_watchlist_anime_entry(self, mal_id):

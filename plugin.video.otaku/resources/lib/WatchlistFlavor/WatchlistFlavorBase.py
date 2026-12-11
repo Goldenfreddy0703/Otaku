@@ -349,6 +349,12 @@ class WatchlistFlavorBase:
                     item['properties']['AiredDate'] = aired_date  # skins show "Aired Sunday December 6, 2026"
                 if unaired:
                     item['properties']['AiredUpcoming'] = 'true'  # "Airs" instead of "Aired"
+                if control.getBool('widget.airing.info'):
+                    from resources.lib.ui import airing_info
+                    airing = {'status': data.get('anilist_status'), 'endDate': data.get('end_date')}
+                    if next_airing_episode and data.get('next_airing_at'):
+                        airing['nextAiringEpisode'] = {'episode': next_airing_episode, 'airingAt': data['next_airing_at']}
+                    item['properties'].update(airing_info.build_properties(mal_id, airing, data.get('status'), total_eps))
         return item
 
     @staticmethod
@@ -407,6 +413,9 @@ class WatchlistFlavorBase:
         # Status
         if anilist_res.get('status'):
             data['status'] = anilist_res['status']
+            data['anilist_status'] = anilist_res['status']  # knows Hiatus and Cancelled; flavors keep their own status
+        if anilist_res.get('endDate'):
+            data['end_date'] = anilist_res['endDate']
 
         # Country
         if anilist_res.get('countryOfOrigin'):
