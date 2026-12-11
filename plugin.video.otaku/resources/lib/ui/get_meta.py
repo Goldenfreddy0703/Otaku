@@ -37,7 +37,7 @@ def collect_meta(anime_list):
         if not mal_id:
             continue
 
-        if not database.get_show_meta(mal_id):
+        if _needs_meta(mal_id):
             if (anime.get('format') or anime.get('type')) in ['MOVIE', 'ONA', 'OVA', 'SPECIAL', 'Movie', 'Special'] and anime.get('episodes') == 1:
                 mtype = 'movies'
             else:
@@ -181,6 +181,17 @@ def update_meta(mal_id, mtype='tv', anilist_banner=None):
                     anilist_banner=anilist_banner
                 )
 
+    if artwork_fanart_enabled and not combined_art.get('fanart'):
+        combined_art.update(_fallback_backgrounds(mal_id, mtype, artwork_fanart_count, fetch_series=lambda ids: merge_artwork(
+            *_fetch_with_ids(ids, mtype, artwork_preference, artwork_fanart_count),
+            fanart_limit=artwork_fanart_count,
+            clearlogo_enabled=artwork_clearlogo_enabled,
+            clearart_enabled=artwork_clearart_enabled,
+            banner_enabled=artwork_banner_enabled,
+            landscape_enabled=artwork_landscape_enabled,
+        ), current=combined_art))
+    combined_art[SERIES_CHECKED] = True
+
     database.update_show_meta(mal_id, meta_ids, combined_art)
 
 
@@ -221,6 +232,53 @@ def _search_title_ids(api, titles, mtype, name):
             control.log(f"Artwork: Discovered {name} ID {found_id} via title search: '{title}'")
             return found_id
     return None
+
+
+# Marks show art that already went through the series/Kitsu fallback, so shows stored
+# before the fallback existed are fetched once more instead of keeping the cover.
+SERIES_CHECKED = 'series_art_checked'
+
+
+def _needs_meta(mal_id):
+    show_meta = database.get_show_meta(mal_id)
+    if not show_meta:
+        return True
+    try:
+        import pickle
+        art = pickle.loads(show_meta['art']) or {}
+    except Exception:
+        return False
+    return not art.get('fanart') and not art.get(SERIES_CHECKED)
+
+
+def _fetch_with_ids(ids, mtype, preference, limit):
+    """Fanart.tv, TMDb and TVDB art for the given IDs, following the provider preference."""
+    calls = {
+        0: (fanart.getArt,),
+        1: (tmdb.getArt,),
+        2: (tvdb.getArt,),
+    }.get(preference, (fanart.getArt, tmdb.getArt, tvdb.getArt))
+    results = {getter: control.safe_call(getter, ids, mtype, limit=limit, default={}, log_msg='Series artwork fetch failed') or {}
+               for getter in calls}
+    return results.get(fanart.getArt, {}), results.get(tmdb.getArt, {}), results.get(tvdb.getArt, {})
+
+
+def _fallback_backgrounds(mal_id, mtype, limit, fetch_series, current):
+    """Backgrounds for a show whose own IDs found none: the series' art from an earlier
+    season, else Kitsu's wide banner. Returns art keys to add (never overwrites)."""
+    from resources.lib.ui import artwork_sources
+    added = {}
+    series_ids = control.safe_call(artwork_sources.find_series_ids, mal_id, default={}, log_msg='Series ID lookup failed')
+    if series_ids:
+        series_art = fetch_series(series_ids) or {}
+        for key, value in series_art.items():
+            if value and not current.get(key):
+                added[key] = value
+    if not added.get('fanart'):
+        kitsu = control.safe_call(artwork_sources.kitsu_images, mal_id, default={}, log_msg='Kitsu image fetch failed') or {}
+        if kitsu.get('cover'):
+            added['fanart'] = [kitsu['cover'][0]]
+    return added
 
 
 # ═══════════════════════════════════════════════════════════════════════════

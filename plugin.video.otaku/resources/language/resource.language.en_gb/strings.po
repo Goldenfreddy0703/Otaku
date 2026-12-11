@@ -2096,3 +2096,7 @@ msgstr ""
 msgctxt "#30530"
 msgid "Trailers and Themes"
 msgstr ""
+
+msgctxt "#30540"
+msgid "Select Poster"
+msgstr ""
