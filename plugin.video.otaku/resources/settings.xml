@@ -3502,6 +3502,11 @@
 					<default>false</default>
 					<control type="toggle"/>
 				</setting>
+				<setting id="context.otaku.trailers" type="boolean" label="30530" help="">
+					<level>0</level>
+					<default>false</default>
+					<control type="toggle"/>
+				</setting>
 			</group>
 		</category>
 
