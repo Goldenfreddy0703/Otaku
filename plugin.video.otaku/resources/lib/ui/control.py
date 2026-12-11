@@ -616,11 +616,13 @@ def jsonrpc(json_data):
 #  Directory Listing - draw_items / bulk_dir_list / xbmc_add_dir
 # ═══════════════════════════════════════════════════════════════════════════
 
-def xbmc_add_dir(name, url, art, info, draw_cm, bulk_add, isfolder, isplayable, bulk_prefs=None):
+def xbmc_add_dir(name, url, art, info, draw_cm, bulk_add, isfolder, isplayable, bulk_prefs=None, properties=None):
     u = addon_url(url)
     liz = xbmcgui.ListItem(name, offscreen=True)
     if info:
         set_videotags(liz, info)
+    for key, value in (properties or {}).items():
+        liz.setProperty(key, str(value))
     if draw_cm:
         cm = [(x[0], f'RunPlugin(plugin://{ADDON_ID}/{x[1]}/{url})') for x in draw_cm]
         liz.addContextMenuItems(cm)
@@ -792,6 +794,7 @@ def _dir_list_item_worker(item, bulk_add, bulk_prefs):
     return xbmc_add_dir(
         item['name'], item['url'], item['image'], item['info'], item['cm'],
         bulk_add, item['isfolder'], item['isplayable'], bulk_prefs,
+        properties=item.get('properties'),
     )
 
 

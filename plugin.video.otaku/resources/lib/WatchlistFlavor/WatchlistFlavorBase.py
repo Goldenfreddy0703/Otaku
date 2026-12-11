@@ -435,3 +435,38 @@ class WatchlistFlavorBase:
         flavor_id = ids[flavor]
         database.add_mapping_id(mal_id, flavor, flavor_id)
         return flavor_id
+
+    @staticmethod
+    def anime_season(start_season=None, start_date=None):
+        """Airing season label like 'Fall 2026', from MAL's start_season or else the start date's month."""
+        if isinstance(start_season, dict) and start_season.get('season') and start_season.get('year'):
+            return f"{str(start_season['season']).capitalize()} {start_season['year']}"
+        year = month = None
+        if isinstance(start_date, dict):
+            year, month = start_date.get('year'), start_date.get('month')
+        elif start_date:
+            parts = str(start_date).split('-')
+            if len(parts) > 1 and parts[0].isdigit() and parts[1].isdigit():
+                year, month = parts[0], parts[1]
+        if not year or not month or not 1 <= int(month) <= 12:
+            return None
+        return f"{('Winter', 'Spring', 'Summer', 'Fall')[(int(month) - 1) // 3]} {year}"
+
+    @staticmethod
+    def aired_known(total_eps, status, next_airing_episode):
+        """Whether unwatched_aired can count the aired episodes (else it returns 0)."""
+        return bool(next_airing_episode) or (
+            str(status or '').lower() in ('finished_airing', 'finished') and bool(total_eps and total_eps > 0))
+
+    @staticmethod
+    def unwatched_aired(watched, total_eps, status, next_airing_episode):
+        """Episodes that have aired but are not watched yet, or 0 when the aired count is unknown."""
+        if next_airing_episode:
+            aired = int(next_airing_episode) - 1
+        elif str(status or '').lower() in ('finished_airing', 'finished') and total_eps and total_eps > 0:
+            aired = total_eps
+        else:
+            return 0
+        if total_eps and total_eps > 0:
+            aired = min(aired, total_eps)
+        return max(aired - (watched or 0), 0)

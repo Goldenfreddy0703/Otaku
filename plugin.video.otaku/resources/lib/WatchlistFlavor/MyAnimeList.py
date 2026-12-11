@@ -2,7 +2,7 @@ import time
 import random
 import pickle
 
-from resources.lib.ui import utils, client, control, get_meta, database
+from resources.lib.ui import utils, client, control, get_meta, database, airing_info, caught_up
 from resources.lib.WatchlistFlavor.WatchlistFlavorBase import WatchlistFlavorBase
 from resources.lib.ui.divide_flavors import div_flavor
 
@@ -160,6 +160,7 @@ class MyAnimeListWLF(WatchlistFlavorBase):
             'genres',
             'studios',
             'start_date',
+            'start_season',
             'average_episode_duration',
             'media_type',
             'status'
@@ -643,6 +644,8 @@ class MyAnimeListWLF(WatchlistFlavorBase):
             info['premiered'] = premiered
         if year:
             info['year'] = year
+        if isinstance(eps, int) and eps > 0 and not (res['node'].get('media_type') == 'movie' and eps == 1):
+            info['episode'] = eps  # On a tvshow item Kodi shows this as the episode count
         if cast:
             info['cast'] = cast
         if trailer:
@@ -675,11 +678,32 @@ class MyAnimeListWLF(WatchlistFlavorBase):
             base['clearlogo'] = random.choice(clearlogo) if isinstance(clearlogo, list) else clearlogo
 
         # Movie logic
+        anime_season = self.anime_season(res['node'].get('start_season'), start_date)  # 'Fall 2026'
         if res['node']['media_type'] == 'movie' and eps == 1:
             base['url'] = f'play_movie/{mal_id}/'
             base['info']['mediatype'] = 'movie'
-            return utils.parse_view(base, False, True, dub)
-        return utils.parse_view(base, True, False, dub)
+            item = utils.parse_view(base, False, True, dub)
+            if item is not None and anime_season:
+                item['properties'] = {'AnimeSeason': anime_season}
+            return item
+        item = utils.parse_view(base, True, False, dub)
+        if item is not None:
+            # Kodi's own TV show progress properties, which skins already show (e.g. a 9 / 12 poster badge)
+            item['properties'] = {'WatchedEpisodes': eps_watched}
+            if anime_season:
+                item['properties']['AnimeSeason'] = anime_season
+            if eps:
+                item['properties']['TotalEpisodes'] = eps
+            nxt = (anilist_res or {}).get('nextAiringEpisode') or {}
+            next_airing = airing_info.mal_episode_number(mal_id, nxt.get('episode'), nxt.get('airingAt'))
+            unwatched = self.unwatched_aired(eps_watched, eps, status, next_airing)
+            if unwatched:
+                item['properties']['UnWatchedEpisodes'] = unwatched  # aired but not watched: "x Unwatched"
+            known = unwatched if self.aired_known(eps, status, next_airing) else None
+            new = caught_up.new_episodes(mal_id, eps_watched, known, res['list_status'].get('updated_at'), nxt.get('airingAt'))
+            if new:
+                item['properties']['NewEpisodes'] = new  # aired since you last caught up
+        return item
 
     def get_watchlist_anime_entry(self, mal_id):
         params = {
