@@ -53,6 +53,10 @@
         <label>Select Fanart</label>
         <visible>String.IsEqual(Window(home).Property(context.otaku.fanartselect),true) + String.StartsWith(ListItem.Path,plugin://plugin.video.otaku/)+[String.IsEqual(ListItem.DBTYPE,tvshow)|String.IsEqual(ListItem.DBTYPE,movie)]</visible>
       </item>
+      <item library="default.py" args="posterselect">
+        <label>Select Poster</label>
+        <visible>String.IsEqual(Window(home).Property(context.otaku.posterselect),true) + String.StartsWith(ListItem.Path,plugin://plugin.video.otaku/)+[String.IsEqual(ListItem.DBTYPE,tvshow)|String.IsEqual(ListItem.DBTYPE,movie)]</visible>
+      </item>
     </menu>
   </extension>
   <extension point="xbmc.addon.metadata">

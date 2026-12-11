@@ -393,7 +393,8 @@ def process_context():
         "context.otaku.deletefromdatabase",
         "context.otaku.watchlist",
         "context.otaku.markedaswatched",
-        "context.otaku.fanartselect"
+        "context.otaku.fanartselect",
+        "context.otaku.posterselect"
     ]
     for s_id in context_settings:
         try:
@@ -687,11 +688,35 @@ def xbmc_add_dir(name, url, art, info, draw_cm, bulk_add, isfolder, isplayable, 
         art.pop('clearlogo', None)
     # If clearlogo is already a string (pre-selected), use it directly
     # No need for random.choice() since get_meta.py pre-selects it
+    _apply_poster_selection(art, info, isplayable, bulk_prefs)
     if isplayable:
         art['tvshow.poster'] = art.pop('poster')
         liz.setProperties({'Video': 'true', 'IsPlayable': 'true'})
     liz.setArt(art)
     return u, liz, isfolder if bulk_add else xbmcplugin.addDirectoryItem(HANDLE, u, liz, isfolder)
+
+
+def _apply_poster_selection(art, info, isplayable, bulk_prefs):
+    """Use the poster the user picked with Select Poster for this show, if any."""
+    mal_id = (info or {}).get('UniqueIDs', {}).get('mal_id')
+    if not mal_id:
+        return
+    if bulk_prefs is not None:
+        if 'poster_mal_ids' not in bulk_prefs:
+            return
+        mal_ids, selections = bulk_prefs['poster_mal_ids'], bulk_prefs['poster_selections']
+    elif getBool('context.otaku.posterselect'):
+        mal_ids, selections = getStringList('poster.mal_ids'), getStringList('poster.selections')
+    else:
+        return
+    from resources.lib.ui.artwork_sources import get_selection
+    selected = get_selection('poster', mal_id, mal_ids, selections)
+    if selected:
+        art['poster'] = selected
+        if not isplayable:
+            # Show rows: the thumbnail is the poster too.
+            art['thumb'] = selected
+            art['icon'] = selected
 
 
 def item_looks_like_next_page_row(item):
@@ -806,6 +831,9 @@ def bulk_dir_list(video_data, bulk_add=True):
     if artwork_fanart_enabled and fanart_select_enabled:
         bulk_prefs['fanart_mal_ids'] = getStringList('fanart.mal_ids')
         bulk_prefs['fanart_selections'] = getStringList('fanart.selections')
+    if getBool('context.otaku.posterselect'):
+        bulk_prefs['poster_mal_ids'] = getStringList('poster.mal_ids')
+        bulk_prefs['poster_selections'] = getStringList('poster.selections')
     mapfunc = partial(_dir_list_item_worker, bulk_add=bulk_add, bulk_prefs=bulk_prefs)
     with ThreadPoolExecutor(max_workers=max_threads) as executor:
         list_items = list(executor.map(mapfunc, filter(None, video_data)))

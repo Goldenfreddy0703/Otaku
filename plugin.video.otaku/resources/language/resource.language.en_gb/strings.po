@@ -2044,3 +2044,7 @@ msgstr ""
 msgctxt "#30508"
 msgid "Comma-separated keywords that remove a source when its release title contains any of them, e.g. HEVC, CAM. Case, spaces and punctuation are ignored."
 msgstr ""
+
+msgctxt "#30540"
+msgid "Select Poster"
+msgstr ""
