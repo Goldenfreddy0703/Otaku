@@ -1,15 +1,48 @@
-"""airing_info.py - Air dates of MAL episodes
-=========================================
-- Cached air dates come from the local episode cache only (no network requests).
+"""airing_info.py - Air dates of MAL episodes and airing details for widget items
+=============================================================================
+- Cached air dates and episode titles come from the local episode cache only
+  (no network requests).
 - AniList can number episodes differently from MAL (e.g. MAL counts a pre-release
   special as episode 1), so AniList's next episode number is converted to MAL's
   by matching cached air dates (see mal_episode_number).
+- build_properties gives list item properties named like TMDb Helper's (Status,
+  Next_Aired, Air_Time, Next_Aired.Name, Last_Aired, Last_Aired.Name), which
+  many skins already show for the focused item.
 """
 
 import datetime
 import pickle
 
 from resources.lib.ui import control, database
+
+STATUS_LABELS = {
+    'RELEASING': 'Airing',
+    'FINISHED': 'Finished',
+    'NOT_YET_RELEASED': 'Not Yet Aired',
+    'HIATUS': 'Hiatus',
+    'CANCELLED': 'Cancelled',
+    'currently_airing': 'Airing',
+    'finished_airing': 'Finished',
+    'not_yet_aired': 'Not Yet Aired',
+}
+
+
+def status_label(anilist_status, mal_status):
+    """AniList wins because it also knows Hiatus and Cancelled."""
+    return STATUS_LABELS.get(anilist_status) or STATUS_LABELS.get(mal_status) or ''
+
+
+def episode_title(mal_id, number):
+    """Cached episode title, or "Episode N" when there is none."""
+    fallback = f'Episode {number}'
+    try:
+        row = database.get_episode(mal_id, number)
+        title = pickle.loads(row['kodi_meta'])['info']['title']
+        if isinstance(title, str) and title.strip() and title.strip() != fallback:
+            return title.strip()
+    except Exception:
+        pass
+    return fallback
 
 
 def cached_air_date(mal_id, number):
@@ -80,3 +113,43 @@ def format_air_time(timestamp):
     if control.getBool('nextup.clock_24h'):
         return moment.strftime('%H:%M')
     return f"{moment.hour % 12 or 12}:{moment:%M} {'AM' if moment.hour < 12 else 'PM'}"
+
+
+def format_air_date(timestamp):
+    return datetime.datetime.fromtimestamp(timestamp).strftime('%Y-%m-%d')
+
+
+def build_properties(mal_id, anilist_res, mal_status, total_eps):
+    """Airing properties for one widget item, or {} when nothing is known.
+
+    Items with an upcoming episode get its local air date, air time and title. Finished
+    shows get the last episode's title and the end date. Empty values are left out.
+    """
+    try:
+        anilist_res = anilist_res or {}
+        props = {}
+        status = status_label(anilist_res.get('status'), mal_status)
+        if status:
+            props['Status'] = status
+
+        nxt = anilist_res.get('nextAiringEpisode') or {}
+        episode = nxt.get('episode')
+        airing_at = nxt.get('airingAt')
+        if episode and airing_at:
+            props['Next_Aired'] = format_air_date(airing_at)
+            props['Air_Time'] = format_air_time(airing_at)
+            episode = mal_episode_number(mal_id, episode, airing_at)
+            if episode:
+                props['Next_Aired.Name'] = episode_title(mal_id, episode)
+            return props
+
+        if status not in ('Finished', 'Cancelled'):
+            return props  # an airing show between episodes: its last aired episode is unknown
+        if total_eps:
+            props['Last_Aired.Name'] = episode_title(mal_id, total_eps)
+        end = anilist_res.get('endDate') or {}
+        if end.get('year') and end.get('month') and end.get('day'):
+            props['Last_Aired'] = datetime.date(end['year'], end['month'], end['day']).isoformat()
+        return props
+    except Exception:
+        return {}
