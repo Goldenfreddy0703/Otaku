@@ -30,6 +30,11 @@ class Anilist:
                 month
                 day
               }
+              endDate {
+                year
+                month
+                day
+              }
               description
               synonyms
               format

@@ -739,6 +739,11 @@
 					<default>false</default>
 					<control type="toggle"/>
 				</setting>
+				<setting id="widget.airing.info" type="boolean" label="30519" help="30520">
+					<level>0</level>
+					<default>false</default>
+					<control type="toggle"/>
+				</setting>
 				<setting id="widgets.delay" type="integer" label="30426" help="30427">
 					<level>0</level>
 					<default>1000</default>
