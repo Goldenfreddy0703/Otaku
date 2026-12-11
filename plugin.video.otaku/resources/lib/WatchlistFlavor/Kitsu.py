@@ -2,7 +2,7 @@ import time
 import random
 import pickle
 
-from resources.lib.ui import client, control, database, utils, get_meta
+from resources.lib.ui import client, control, database, utils, get_meta, next_up as next_up_ui
 from resources.lib.WatchlistFlavor.WatchlistFlavorBase import WatchlistFlavorBase
 from resources.lib.indexers.simkl import SIMKLAPI
 from resources.lib.ui.divide_flavors import div_flavor
@@ -261,8 +261,8 @@ class KitsuWLF(WatchlistFlavorBase):
 
         total_count = len(items)
 
-        # Slice for paging
-        if paging_enabled and per_page > 0:
+        # Slice for paging (Next Up sorted by air date slices after building)
+        if paging_enabled and per_page > 0 and not (next_up and next_up_ui.settings()['sort'] == 1):
             items = items[offset:offset + per_page]
 
         return self.process_watchlist_view(items, next_up, f'watchlist_status_type_pages/kitsu/{status}', page, offset, per_page, total_count, paging_enabled)
@@ -374,6 +374,9 @@ class KitsuWLF(WatchlistFlavorBase):
         # Process items in parallel
         all_results = utils.parallel_process(filtered_items, process_next_up_item)
         all_results = [r for r in all_results if r is not None]
+
+        if next_up_ui.settings()['sort'] == 1:
+            return self._sort_and_page_next_up(all_results, offset, page, paging_enabled, per_page, self._handle_next_up_paging)
 
         # Handle paging
         if paging_enabled and per_page > 0:

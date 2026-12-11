@@ -1,7 +1,7 @@
 import pickle
 import random
 
-from resources.lib.ui import utils, database, client, control, get_meta
+from resources.lib.ui import utils, database, client, control, get_meta, next_up
 from resources.lib.WatchlistFlavor.WatchlistFlavorBase import WatchlistFlavorBase
 from resources.lib.ui.divide_flavors import div_flavor
 
@@ -255,7 +255,8 @@ class SimklWLF(WatchlistFlavorBase):
         # Get items from cache
         total_count = get_watchlist_cache_count(self._NAME, cache_status)
 
-        if paging_enabled and per_page > 0:
+        air_sort = next_up.settings()['sort'] == 1
+        if paging_enabled and per_page > 0 and not air_sort:
             cached_items = get_watchlist_cache(self._NAME, cache_status, limit=per_page, offset=offset)
         else:
             cached_items = get_watchlist_cache(self._NAME, cache_status)
@@ -293,6 +294,9 @@ class SimklWLF(WatchlistFlavorBase):
         # Process items in parallel
         all_results = utils.parallel_process(items, process_next_up_item)
         all_results = [r for r in all_results if r is not None]
+
+        if air_sort:
+            return self._sort_and_page_next_up(all_results, offset, page, paging_enabled, per_page, self._handle_next_up_paging)
 
         # Handle paging
         if paging_enabled and per_page > 0:
