@@ -1,7 +1,8 @@
 import pickle
 import random
+import time
 
-from resources.lib.ui import control, client, database, utils
+from resources.lib.ui import control, client, database, utils, next_up
 
 
 class WatchlistFlavorBase:
@@ -108,6 +109,7 @@ class WatchlistFlavorBase:
                 - poster (str or None): poster URL
                 - is_movie (bool): whether this is a movie
                 - next_airing_episode (int or None): AniList's next airing ep number
+                - next_airing_at (int or None): Unix time that episode airs
                 - average_score (float or None): 0-10 scale
                 - average_score_source (str): where average_score is from ('MAL', 'AniList', ...)
                 - duration (int or None): episode duration in seconds
@@ -133,14 +135,32 @@ class WatchlistFlavorBase:
         show_title = data.get('show_title', '')
         total_eps = data.get('total_eps', 0)
         poster = data.get('poster')
-        next_airing_episode = data.get('next_airing_episode')
+        next_airing_episode = anilist_next = data.get('next_airing_episode')
+        if next_airing_episode and mal_id and data.get('next_airing_at'):
+            # AniList may number episodes differently from MAL; use MAL's numbering
+            from resources.lib.ui import airing_info
+            next_airing_episode = airing_info.mal_episode_number(mal_id, next_airing_episode, data['next_airing_at'])
 
         next_ep_num = progress + 1
+        s = next_up.settings()
+        hide_unaired = not control.getBool('playlist.unaired') and not s['include_upcoming']
+
+        # Broadcast start of the next episode: AniList's next airing one, or a recent one that may still be on air.
+        # AniList moves nextAiringEpisode on when an episode starts; it only counts as aired once it has finished.
+        air_start, air_length = None, None
+        if next_airing_episode and next_ep_num == next_airing_episode:
+            air_start = data.get('next_airing_at')
+        elif next_airing_episode and anilist_next and next_ep_num < next_airing_episode:
+            from resources.lib.ui import airing_info
+            air_start, air_length = airing_info.episode_air_time(
+                anilist_id, next_ep_num + anilist_next - next_airing_episode, anilist_next, data.get('next_airing_at'))
+        airs_until = air_start + (air_length or data.get('duration') or 24 * 60) if air_start else None
+        on_air = bool(airs_until) and next_ep_num < (next_airing_episode or 0) and time.time() < airs_until
 
         # Check if we should limit to aired episodes only
         # Use AniList's nextAiringEpisode when available (no extra API call needed)
-        if not control.getBool('playlist.unaired'):
-            if next_airing_episode and next_ep_num >= next_airing_episode:
+        if hide_unaired:
+            if on_air or (next_airing_episode and next_ep_num >= next_airing_episode):
                 return None
 
         # Skip if next episode would be beyond known total
@@ -148,17 +168,23 @@ class WatchlistFlavorBase:
             return None
 
         # Get episode metadata via MetaBrowser (centralized for all watchlists)
-        episode_meta = MetaBrowser.get_next_up_meta(mal_id, next_ep_num) if mal_id else {}
+        episode_meta = MetaBrowser.get_next_up_meta(mal_id, next_ep_num, airing_at=air_start) if mal_id else {}
+        if episode_meta.get('airing_at_conflict'):
+            # AniList's episode numbering differs from MAL's for this show; ignore it.
+            next_airing_episode = None
+            air_start = airs_until = None
+            on_air = False
 
         # Fallback: if episode has an aired date in the future, hide it
-        if not control.getBool('playlist.unaired') and episode_meta.get('aired'):
+        if hide_unaired and episode_meta.get('aired'):
             from resources.lib.indexers import should_hide_unaired_episode
             if should_hide_unaired_episode(episode_meta['aired']):
                 return None
 
         # If the episode wasn't found in any provider but the show has other
         # episodes, it almost certainly hasn't aired yet — skip it.
-        if not control.getBool('playlist.unaired') and episode_meta.get('not_yet_aired'):
+        aired_per_anilist = bool(next_airing_episode) and next_ep_num < next_airing_episode and not on_air
+        if hide_unaired and episode_meta.get('not_yet_aired') and not aired_per_anilist:
             return None
 
         # Get season number
@@ -169,7 +195,12 @@ class WatchlistFlavorBase:
         ep_str = str(next_ep_num).zfill(2)
         ep_title = episode_meta.get('title', f'Episode {next_ep_num}')
 
-        if control.getBool('interface.cleantitles'):
+        aired = episode_meta.get('aired', '')
+        unaired = next_up.is_unaired(aired, next_ep_num, episode_meta.get('not_yet_aired'), next_airing_episode, airs_until=airs_until)
+
+        if s['label_style'] == 1 and not data.get('is_movie'):
+            display_title = next_up.build_label(season, next_ep_num, ep_title, aired, unaired, clean=control.getBool('interface.cleantitles'), settings=s, airing_at=air_start)
+        elif control.getBool('interface.cleantitles'):
             display_title = f"{show_title} {season_str}x{ep_str}"
         else:
             display_title = f"{show_title} {season_str}x{ep_str} - {ep_title}"
@@ -199,11 +230,8 @@ class WatchlistFlavorBase:
         if not ep_plot:
             ep_plot = f"Episode {next_ep_num} of {show_title}"
 
-        # Aired date and episode rating
-        aired = episode_meta.get('aired', '')
-        ep_rating = episode_meta.get('rating')
-
         # Rating: prefer episode rating, fallback to show rating
+        ep_rating = episode_meta.get('rating')
         info_rating = None
         if ep_rating:
             info_rating = {'score': ep_rating, 'source': episode_meta.get('rating_source', '')}
@@ -300,9 +328,52 @@ class WatchlistFlavorBase:
         if data.get('is_movie') and mal_id:
             base['url'] = f'play_movie/{mal_id}/'
             base['info']['mediatype'] = 'movie'
-            return utils.parse_view(base, False, True, dub=False)
 
-        return utils.parse_view(base, False, True, dub=False)
+        item = utils.parse_view(base, False, True, dub=False)
+        if item is not None:
+            item['nextup_aired'] = aired or ''
+            item['nextup_unaired'] = unaired
+            item['nextup_airs_at'] = air_start or 0
+            if mal_id and not data.get('is_movie'):
+                item['cm'] = WatchlistFlavorBase._next_up_browse_menu(mal_id, progress)
+            if not data.get('is_movie'):
+                # Skins show "Episode x/TotalEpisodes"; '?' while the season length is unconfirmed
+                item['properties'] = {'TotalEpisodes': total_eps if total_eps and total_eps > 0 else '?'}
+                # An episode still on air isn't counted until it has finished
+                unwatched = WatchlistFlavorBase.unwatched_aired(progress, total_eps, data.get('status'), next_ep_num if on_air else next_airing_episode)
+                if unwatched:
+                    item['properties']['UnWatchedEpisodes'] = unwatched  # skins show "x Unwatched"
+                # With a known AniList air time the date is local and the time follows: "Sunday December 13, 2026, 3:00 AM"
+                aired_date = next_up.long_air_date(aired, air_start)
+                if aired_date:
+                    item['properties']['AiredDate'] = aired_date  # skins show "Aired Sunday December 6, 2026"
+                if unaired:
+                    item['properties']['AiredUpcoming'] = 'true'  # "Airs" instead of "Aired"
+        return item
+
+    @staticmethod
+    def _next_up_browse_menu(mal_id, progress):
+        """Context entry that opens the show's episode list.
+
+        ActivateWindow works from home-screen widgets as well as inside Otaku.
+        """
+        plugin = f'plugin://{control.ADDON_ID}'
+        return [('Browse Season', f'ActivateWindow(Videos,{plugin}/animes/{mal_id}/{progress},return)')]
+
+    @staticmethod
+    def _sort_and_page_next_up(items, offset, page, paging_enabled, per_page, next_page_fn):
+        """Sort fully built Next Up items by air date, then slice the requested page.
+
+        next_page_fn(next_offset, page) returns the list holding the Next Page item.
+        """
+        results = next_up.sort_items([item for item in items if item is not None])
+        if paging_enabled and per_page > 0:
+            next_offset = offset + per_page
+            page_items = results[offset:next_offset]
+            if next_offset < len(results):
+                page_items += next_page_fn(next_offset, page)
+            return page_items
+        return results
 
     @staticmethod
     def _extract_anilist_enrichment(anilist_res):
@@ -378,6 +449,8 @@ class WatchlistFlavorBase:
         # Next airing episode (for unaired episode filtering)
         if anilist_res.get('nextAiringEpisode') and anilist_res['nextAiringEpisode'].get('episode'):
             data['next_airing_episode'] = anilist_res['nextAiringEpisode']['episode']
+            if anilist_res['nextAiringEpisode'].get('airingAt'):
+                data['next_airing_at'] = anilist_res['nextAiringEpisode']['airingAt']
 
         # AniList ID
         if anilist_res.get('id'):

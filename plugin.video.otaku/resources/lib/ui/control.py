@@ -624,7 +624,8 @@ def xbmc_add_dir(name, url, art, info, draw_cm, bulk_add, isfolder, isplayable, 
     for key, value in (properties or {}).items():
         liz.setProperty(key, str(value))
     if draw_cm:
-        cm = [(x[0], f'RunPlugin(plugin://{ADDON_ID}/{x[1]}/{url})') for x in draw_cm]
+        # An entry whose action is already a builtin (e.g. ActivateWindow(...)) is used as-is.
+        cm = [(x[0], x[1] if '(' in x[1] else f'RunPlugin(plugin://{ADDON_ID}/{x[1]}/{url})') for x in draw_cm]
         liz.addContextMenuItems(cm)
     # Check new artwork.fanart setting (inverted logic from old fanart_disable)
     if bulk_prefs is not None:
