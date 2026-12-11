@@ -2044,3 +2044,43 @@ msgstr ""
 msgctxt "#30508"
 msgid "Comma-separated keywords that remove a source when its release title contains any of them, e.g. HEVC, CAM. Case, spaces and punctuation are ignored."
 msgstr ""
+
+msgctxt "#30509"
+msgid "Next Up label style"
+msgstr ""
+
+msgctxt "#30510"
+msgid "Classic"
+msgstr ""
+
+msgctxt "#30511"
+msgid "Air date"
+msgstr ""
+
+msgctxt "#30512"
+msgid "Next Up sort"
+msgstr ""
+
+msgctxt "#30513"
+msgid "Last watched"
+msgstr ""
+
+msgctxt "#30514"
+msgid "Include upcoming episodes in Next Up"
+msgstr ""
+
+msgctxt "#30515"
+msgid "Show next episodes that have not aired yet at the end of the list"
+msgstr ""
+
+msgctxt "#30516"
+msgid "Next Up air date color"
+msgstr ""
+
+msgctxt "#30517"
+msgid "Next Up episode number color"
+msgstr ""
+
+msgctxt "#30518"
+msgid "Use 24-hour clock for air times"
+msgstr ""

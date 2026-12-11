@@ -1,7 +1,7 @@
 import random
 import pickle
 
-from resources.lib.ui import utils, client, control, get_meta, database
+from resources.lib.ui import utils, client, control, get_meta, database, next_up
 from resources.lib.WatchlistFlavor.WatchlistFlavorBase import WatchlistFlavorBase
 from resources.lib.ui.divide_flavors import div_flavor
 
@@ -335,7 +335,8 @@ class AniListWLF(WatchlistFlavorBase):
         # Get items from cache
         total_count = get_watchlist_cache_count(self._NAME, cache_status)
 
-        if paging_enabled and per_page > 0:
+        air_sort = next_up.settings()['sort'] == 1
+        if paging_enabled and per_page > 0 and not air_sort:
             cached_items = get_watchlist_cache(self._NAME, cache_status, limit=per_page, offset=offset)
         else:
             cached_items = get_watchlist_cache(self._NAME, cache_status)
@@ -358,6 +359,9 @@ class AniListWLF(WatchlistFlavorBase):
         # Process items in parallel
         all_results = utils.parallel_process(entries, process_next_up_item)
         all_results = [r for r in all_results if r is not None]
+
+        if air_sort:
+            return self._sort_and_page_next_up(all_results, offset, page, paging_enabled, per_page, self._handle_next_up_paging)
 
         # Handle paging
         if paging_enabled and per_page > 0:
@@ -392,8 +396,10 @@ class AniListWLF(WatchlistFlavorBase):
 
         # AniList-specific: next airing episode number
         next_airing_episode = None
+        next_airing_at = None
         if res.get('nextAiringEpisode'):
             next_airing_episode = res['nextAiringEpisode'].get('episode')
+            next_airing_at = res['nextAiringEpisode'].get('airingAt')
 
         # Rating (AniList uses 0-100 scale)
         average_score = res.get('averageScore') / 10.0 if res.get('averageScore') else None
@@ -446,6 +452,7 @@ class AniListWLF(WatchlistFlavorBase):
             'poster': poster,
             'is_movie': res.get('format') == 'MOVIE' and total_eps == 1,
             'next_airing_episode': next_airing_episode,
+            'next_airing_at': next_airing_at,
             'average_score': average_score,
             'average_score_source': 'AniList' if average_score else None,
             'duration': duration,
