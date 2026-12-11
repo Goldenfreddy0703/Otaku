@@ -47,7 +47,7 @@ class WatchlistFlavor:
     def get_merged_watchlist_eps_watched(mal_id):
         """Highest eps_watched among all enabled watchlists with a list entry for this title.
 
-        Used when ``interface.watchlist.data`` is on and ``kodi_meta`` has no local progress yet.
+        Used by ``indexers.get_eps_watched`` when ``interface.watchlist.data`` is on.
         """
         max_eps = None
         for flavor in WatchlistFlavor.get_enabled_watchlists():
