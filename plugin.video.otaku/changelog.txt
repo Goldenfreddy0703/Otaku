@@ -1,3 +1,20 @@
+Changelog v5.3.6 (2026-12-10):
+- Scores: MAL, AniList, Kitsu and AniDB scores for shows and episodes, one property per source for skins; MAL on by default
+- Scores: faster season and browse lists; reuse list scores and cache finished shows longer; AniDB rates episodes only
+- SeaDex, TsukiHime: new torrent providers (off by default)
+- Source sort: release keyword priority method
+- Source filter: comma-separated include and exclude keyword lists for release titles (dpetka2001)
+- Source search: keep '3rd Season' releases when TVDB lumps a show into season 1; look up Part 2 / 2nd Cour prequels with MAL relations
+- nekoBT: fix failures on movies, OVAs and specials
+- Real-Debrid: fix the connection dying after an hour and BAD LINK popup spam; remove the DMM cache check (Torrentio only)
+- Player: only close Otaku's own overlays on stop or end, so other add-ons' dialogs stay open
+- Listings: stop closing open dialogs after drawing (BrunoPascoa76)
+- UI: fix stacked changelog popups, File Select skipping its menu and Watch History acting like a show
+- Watchlist: fix crashes on '..' entries, an empty MAL API response and failed Kitsu lookups
+- Mature filter: stop hiding R+ shows like Monster when mature titles are off
+- Artwork: title search falls back to English and other titles
+- Calendar: setting to skip the airing calendar prefetch on startup
+
 Changelog v5.3.5 (2026-12-04):
 - Italian: full it_it translation (SpartanLoco91)
 - AnimeWorld: new Italian stream provider (SpartanLoco91)
