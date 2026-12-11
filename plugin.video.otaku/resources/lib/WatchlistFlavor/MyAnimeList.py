@@ -652,8 +652,9 @@ class MyAnimeListWLF(WatchlistFlavorBase):
         elif res['node'].get('rating'):
             info['mpaa'] = res['node'].get('rating')
 
+        progress = f"{eps_watched}/{eps or '?'}"  # MAL reports 0 episodes until a season's length is confirmed
         base = {
-            "name": f"{title} - {eps_watched}/{eps}",
+            "name": f"{title} - {progress}",
             "url": f'watchlist_to_ep/{mal_id}/{eps_watched}',
             "image": image,
             "poster": poster,
