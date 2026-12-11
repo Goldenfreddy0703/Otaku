@@ -99,6 +99,11 @@ def main():
     elif arg == 'fanartselect':
         path = path.split(plugin, 1)[1]
         xbmc.executebuiltin(f"Container.Update({plugin}/fanart_select{path})")
+    elif arg == 'trailers':
+        # Paths look like /animes/<mal_id>/<eps> or /play_movie/<mal_id>/
+        parts = path.split(plugin, 1)[1].strip('/').split('/')
+        if len(parts) > 1:
+            xbmc.executebuiltin(f"Container.Update({plugin}/trailers_list/{parts[1]})")
     else:
         raise KeyError("Could Not find %s in Context Menu Action" % arg)
 
