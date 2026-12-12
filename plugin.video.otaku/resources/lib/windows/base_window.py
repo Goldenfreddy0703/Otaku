@@ -2,7 +2,7 @@ import pickle
 import random
 import xbmcgui
 
-from resources.lib.ui import control, database
+from resources.lib.ui import artwork_sources, control, database
 
 # Session-based cache for artwork selections to avoid repeated random.choice() calls
 _artwork_cache = {}
@@ -86,7 +86,7 @@ class BaseWindow(xbmcgui.WindowXMLDialog):
                         try:
                             index = mal_ids.index(mal_id_str)
                             fanart_select = fanart_selections[index] if index < len(fanart_selections) else ''
-                            fanart = fanart_select if fanart_select else random.choice(fanart)
+                            fanart = artwork_sources.pick_selected(fanart_select, fanart)
                         except (ValueError, IndexError):
                             fanart = random.choice(fanart)
                         _artwork_cache[cache_key] = fanart

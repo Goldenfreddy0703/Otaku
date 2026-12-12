@@ -1728,17 +1728,34 @@ def _picker_mal_id(payload):
 
 
 def _draw_art_choices(kind, mal_id, choices, current):
+    """Draw the artwork picker. Fanart ticks several images (current is a list), posters pick one (current is a string)."""
     from urllib.parse import quote
+    multi = kind == 'fanart'
+    selected = list(current or []) if multi else current
     items = []
+    selected_tag = ' [COLOR cyan](selected)[/COLOR]'
+    default_label = 'Default' + ('' if selected else selected_tag)
+    default_plot = 'Shuffle between all fanart' if multi else 'Use the default artwork'
+    items.append(utils.allocate_item(default_label, f'{kind}/{mal_id}?url=', False, False, [], '', {'plot': default_plot}))
     for choice in choices:
-        label = choice['label'] + (' [COLOR cyan](selected)[/COLOR]' if choice['url'] == current else '')
         url = choice['url']
-        items.append(utils.allocate_item(label, f'{kind}/{mal_id}?url={quote(url, safe="")}', False, False, [], url, {'plot': url},
-                                         fanart=url if kind == 'fanart' else None, landscape=url if kind == 'fanart' else None,
+        if multi:
+            label = ('[COLOR cyan][x][/COLOR] ' if url in selected else '[ ] ') + choice['label']
+            target = f'fanart_toggle/{mal_id}?url={quote(url, safe="")}'
+        else:
+            label = choice['label'] + (selected_tag if url == selected else '')
+            target = f'{kind}/{mal_id}?url={quote(url, safe="")}'
+        items.append(utils.allocate_item(label, target, False, False, [], url, {'plot': url},
+                                         fanart=url if multi else None, landscape=url if multi else None,
                                          poster=url if kind == 'poster' else None))
-    default_label = 'Default' + (' [COLOR cyan](selected)[/COLOR]' if not current else '')
-    items.append(utils.allocate_item(default_label, f'{kind}/{mal_id}?url=', False, False, [], '', {'plot': 'Use the default artwork'}))
     control.draw_items(items, '')
+
+
+def _refresh_art_picker():
+    """Reload the widgets and redraw the picker in place."""
+    import time
+    control.execute(f'SetProperty(widgetreload,{int(time.time())},home)')
+    control.execute('Container.Refresh')
 
 
 def _close_art_picker():
@@ -1762,7 +1779,7 @@ def FANART_SELECT(payload, params):
         art = pickle.loads(show_meta['art']) or {}
         stored = list(stored) + [u for u in (art.get('fanart') or []) if u not in stored]
     choices = artwork_sources.background_choices(mal_id, stored=stored)
-    _draw_art_choices('fanart', mal_id, choices, artwork_sources.get_selection('fanart', mal_id))
+    _draw_art_choices('fanart', mal_id, choices, artwork_sources.get_selections('fanart', mal_id))
 
 
 @Route('fanart/*')
@@ -1770,9 +1787,19 @@ def FANART(payload: str, params: dict):
     from resources.lib.ui import artwork_sources
     mal_id = payload.split('/')[0]
     url = params.get('url', '')
-    artwork_sources.set_selection('fanart', mal_id, url)
-    control.ok_dialog(control.ADDON_NAME, 'Fanart set' if url else 'Fanart reset to the default')
-    _close_art_picker()
+    artwork_sources.set_selections('fanart', mal_id, [url] if url else [])
+    _refresh_art_picker()
+
+
+@Route('fanart_toggle/*')
+def FANART_TOGGLE(payload, params):
+    from resources.lib.ui import artwork_sources
+    mal_id = payload.split('/')[0]
+    url = params.get('url', '')
+    if not url:
+        return
+    artwork_sources.toggle_selection('fanart', mal_id, url)
+    _refresh_art_picker()
 
 
 @Route('poster_select/*')

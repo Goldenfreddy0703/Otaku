@@ -666,7 +666,8 @@ def xbmc_add_dir(name, url, art, info, draw_cm, bulk_add, isfolder, isplayable, 
                         except (ValueError, IndexError):
                             pass
 
-                        selected = fanart_select if fanart_select else random.choice(art['fanart'])
+                        from resources.lib.ui.artwork_sources import pick_selected
+                        selected = pick_selected(fanart_select, art['fanart'])
                         _artwork_cache[cache_key] = selected
                         art['fanart'] = selected
                 else:

@@ -10,6 +10,8 @@ nothing and the list falls back to the (low resolution) cover. This module:
 - stores and reads per-show poster selections.
 """
 
+import random
+
 from resources.lib.endpoints import fanart, tmdb, tvdb
 from resources.lib.ui import client, control, database, utils
 
@@ -184,7 +186,62 @@ def set_selection(kind, mal_id, url):
             selections.append('')
         selections[index] = url
     except ValueError:
+        # Keep both lists aligned, so the new entry can't land in another show's slot.
+        del selections[len(mal_ids):]
+        selections.extend([''] * (len(mal_ids) - len(selections)))
         mal_ids.append(str(mal_id))
         selections.append(url)
     control.setStringList(f'{kind}.mal_ids', mal_ids)
     control.setStringList(f'{kind}.selections', selections)
+
+
+def encode_selections(urls):
+    """Join ticked URLs into one stored entry, separated by single spaces.
+
+    Empty URLs and URLs containing '|' (Kodi's list separator) are dropped, literal
+    spaces become %20 and duplicates are removed while keeping the order.
+    """
+    result = []
+    for url in urls or []:
+        if not url or '|' in url:
+            continue
+        url = url.replace(' ', '%20')
+        if url not in result:
+            result.append(url)
+    return ' '.join(result)
+
+
+def decode_selections(value):
+    """Split a stored entry into its URLs. '' gives [] and an old single URL gives [url]."""
+    return value.split() if value else []
+
+
+def get_selections(kind, mal_id, mal_ids=None, selections=None):
+    """The list of URLs ticked for a show, or [] for the default shuffle."""
+    return decode_selections(get_selection(kind, mal_id, mal_ids, selections))
+
+
+def set_selections(kind, mal_id, urls):
+    set_selection(kind, mal_id, encode_selections(urls))
+
+
+def toggle_selection(kind, mal_id, url):
+    """Tick the URL if it is missing, otherwise untick it. Saves and returns the new list."""
+    url = url.replace(' ', '%20')
+    urls = get_selections(kind, mal_id)
+    if url in urls:
+        urls.remove(url)
+    else:
+        urls.append(url)
+    set_selections(kind, mal_id, urls)
+    return decode_selections(encode_selections(urls))
+
+
+def pick_selected(value, fallback_list):
+    """One random URL from the stored entry, else from the fallback list, else ''."""
+    urls = decode_selections(value)
+    if urls:
+        return random.choice(urls)
+    if fallback_list:
+        return random.choice(fallback_list)
+    return ''
