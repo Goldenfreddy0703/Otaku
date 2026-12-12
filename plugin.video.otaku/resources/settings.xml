@@ -3502,6 +3502,11 @@
 					<default>false</default>
 					<control type="toggle"/>
 				</setting>
+				<setting id="context.otaku.posterselect" type="boolean" label="30540" help="">
+					<level>0</level>
+					<default>false</default>
+					<control type="toggle"/>
+				</setting>
 			</group>
 		</category>
 
@@ -3809,6 +3814,20 @@
 					</constraints>
 				</setting>
 				<setting id="fanart.selections" type="list[String]" help="">
+					<level>4</level>
+					<default/>
+					<constraints>
+						<allowempty>true</allowempty>
+					</constraints>
+				</setting>
+				<setting id="poster.mal_ids" type="list[String]" help="">
+					<level>4</level>
+					<default/>
+					<constraints>
+						<allowempty>true</allowempty>
+					</constraints>
+				</setting>
+				<setting id="poster.selections" type="list[String]" help="">
 					<level>4</level>
 					<default/>
 					<constraints>

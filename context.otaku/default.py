@@ -54,6 +54,15 @@ def get_video_info(li: xbmcgui.ListItem) -> dict:
     return params
 
 
+def open_list(url):
+    """Show a plugin list. Container.Update only works inside a media window, so from
+    the home screen (widgets) the list opens in the Videos window instead."""
+    if xbmc.getCondVisibility('Window.IsMedia'):
+        xbmc.executebuiltin(f"Container.Update({url})")
+    else:
+        xbmc.executebuiltin(f"ActivateWindow(Videos,{url},return)")
+
+
 def main():
     arg = sys.argv[1]
     item = sys.listitem
@@ -61,19 +70,19 @@ def main():
     plugin = 'plugin://plugin.video.otaku'
     if arg == 'findrecommendations':
         path = path.split(plugin, 1)[1]
-        xbmc.executebuiltin(f"Container.Update({plugin}/find_recommendations{path})")
+        open_list(f"{plugin}/find_recommendations{path}")
     elif arg == 'findrelations':
         path = path.split(plugin, 1)[1]
-        xbmc.executebuiltin(f"Container.Update({plugin}/find_relations{path})")
+        open_list(f"{plugin}/find_relations{path}")
     elif arg == 'getwatchorder':
         path = path.split(plugin, 1)[1]
-        xbmc.executebuiltin(f"Container.Update({plugin}/watch_order{path})")
+        open_list(f"{plugin}/watch_order{path}")
     elif arg == 'viewreviews':
         path = path.split(plugin, 1)[1]
-        xbmc.executebuiltin(f"Container.Update({plugin}/anime_reviews{path})")
+        open_list(f"{plugin}/anime_reviews{path}")
     elif arg == 'viewstatistics':
         path = path.split(plugin, 1)[1]
-        xbmc.executebuiltin(f"Container.Update({plugin}/anime_statistics{path})")
+        open_list(f"{plugin}/anime_statistics{path}")
     elif arg == 'rescrape':
         params = get_video_info(item)
         params['rescrape'] = 'true'
@@ -98,7 +107,10 @@ def main():
         xbmc.executebuiltin(f"RunPlugin({plugin}/marked_as_watched{path})")
     elif arg == 'fanartselect':
         path = path.split(plugin, 1)[1]
-        xbmc.executebuiltin(f"Container.Update({plugin}/fanart_select{path})")
+        open_list(f"{plugin}/fanart_select{path}")
+    elif arg == 'posterselect':
+        path = path.split(plugin, 1)[1]
+        open_list(f"{plugin}/poster_select{path}")
     else:
         raise KeyError("Could Not find %s in Context Menu Action" % arg)
 

@@ -1721,44 +1721,108 @@ def REFRESH(payload, params):
         DebridLink().refreshToken()
 
 
+def _picker_mal_id(payload):
+    # Context paths look like "watchlist_to_ep/<mal_id>/<episodes>", "animes/<mal_id>/" or "play_movie/<mal_id>/".
+    parts = payload.strip('/').split('/')
+    return next((part for part in parts if part.isdigit()), parts[-1])
+
+
+def _draw_art_choices(kind, mal_id, choices, current):
+    """Draw the artwork picker. Fanart ticks several images (current is a list), posters pick one (current is a string)."""
+    from urllib.parse import quote
+    multi = kind == 'fanart'
+    selected = list(current or []) if multi else current
+    items = []
+    selected_tag = ' [COLOR cyan](selected)[/COLOR]'
+    default_label = 'Default' + ('' if selected else selected_tag)
+    default_plot = 'Shuffle between all fanart' if multi else 'Use the default artwork'
+    items.append(utils.allocate_item(default_label, f'{kind}/{mal_id}?url=', False, False, [], '', {'plot': default_plot}))
+    for choice in choices:
+        url = choice['url']
+        if multi:
+            label = ('[COLOR cyan][x][/COLOR] ' if url in selected else '[ ] ') + choice['label']
+            target = f'fanart_toggle/{mal_id}?url={quote(url, safe="")}'
+        else:
+            label = choice['label'] + (selected_tag if url == selected else '')
+            target = f'{kind}/{mal_id}?url={quote(url, safe="")}'
+        items.append(utils.allocate_item(label, target, False, False, [], url, {'plot': url},
+                                         fanart=url if multi else None, landscape=url if multi else None,
+                                         poster=url if kind == 'poster' else None))
+    control.draw_items(items, '')
+
+
+def _refresh_art_picker():
+    """Reload the widgets and redraw the picker in place."""
+    import time
+    control.execute(f'SetProperty(widgetreload,{int(time.time())},home)')
+    control.execute('Container.Refresh')
+
+
+def _close_art_picker():
+    """Leave the picker and redraw the lists, so the new artwork shows straight away."""
+    import time
+    control.execute('Action(Back)')
+    control.execute(f'SetProperty(widgetreload,{int(time.time())},home)')
+    control.execute('Container.Refresh')
+
+
 @Route('fanart_select/*')
 def FANART_SELECT(payload, params):
-    path, mal_id, eps_watched = payload.rsplit("/")
+    from resources.lib.ui import artwork_sources
+    mal_id = _picker_mal_id(payload)
     if not (episode := database.get_episode(mal_id)):
         MetaBrowser.get_anime_init(mal_id)
         episode = database.get_episode(mal_id)
-    fanart = pickle.loads(episode['kodi_meta'])['image']['fanart'] or []
-    fanart_display = fanart + ["None", "Random (Default)"]
-    fanart += ["None", ""]
-    control.draw_items([utils.allocate_item(f, f'fanart/{mal_id}/{i}', False, False, [], f, {}, fanart=f, landscape=f) for i, f in enumerate(fanart_display)], '')
+    stored = (pickle.loads(episode['kodi_meta'])['image']['fanart'] or []) if episode else []
+    show_meta = database.get_show_meta(mal_id)
+    if show_meta:
+        art = pickle.loads(show_meta['art']) or {}
+        stored = list(stored) + [u for u in (art.get('fanart') or []) if u not in stored]
+    choices = artwork_sources.background_choices(mal_id, stored=stored)
+    _draw_art_choices('fanart', mal_id, choices, artwork_sources.get_selections('fanart', mal_id))
 
 
 @Route('fanart/*')
 def FANART(payload: str, params: dict):
-    mal_id, select = payload.rsplit('/', 1)
-    episode = database.get_episode(mal_id)
-    fanart = pickle.loads(episode['kodi_meta'])['image']['fanart'] or []
-    fanart_display = fanart + ["None", "Random"]
-    fanart += ["None", ""]
+    from resources.lib.ui import artwork_sources
+    mal_id = payload.split('/')[0]
+    url = params.get('url', '')
+    artwork_sources.set_selections('fanart', mal_id, [url] if url else [])
+    _refresh_art_picker()
 
-    # Set fanart selection using string lists
-    mal_ids = control.getStringList('fanart.mal_ids')
-    fanart_selections = control.getStringList('fanart.selections')
-    mal_id_str = str(mal_id)
-    fanart_url = fanart[int(select)]
 
-    try:
-        # Update existing entry
-        index = mal_ids.index(mal_id_str)
-        fanart_selections[index] = fanart_url
-    except ValueError:
-        # Add new entry
-        mal_ids.append(mal_id_str)
-        fanart_selections.append(fanart_url)
+@Route('fanart_toggle/*')
+def FANART_TOGGLE(payload, params):
+    from resources.lib.ui import artwork_sources
+    mal_id = payload.split('/')[0]
+    url = params.get('url', '')
+    if not url:
+        return
+    artwork_sources.toggle_selection('fanart', mal_id, url)
+    _refresh_art_picker()
 
-    control.setStringList('fanart.mal_ids', mal_ids)
-    control.setStringList('fanart.selections', fanart_selections)
-    control.ok_dialog(control.ADDON_NAME, f"Fanart Set to {fanart_display[int(select)]}")
+
+@Route('poster_select/*')
+def POSTER_SELECT(payload, params):
+    from resources.lib.ui import artwork_sources
+    mal_id = _picker_mal_id(payload)
+    current = None
+    show = database.get_show(mal_id)
+    if show and show.get('kodi_meta'):
+        kodi_meta = pickle.loads(show['kodi_meta'])
+        current = kodi_meta.get('poster') or kodi_meta.get('image', {}).get('poster') if isinstance(kodi_meta, dict) else None
+    choices = artwork_sources.poster_choices(mal_id, current=current if isinstance(current, str) else None)
+    _draw_art_choices('poster', mal_id, choices, artwork_sources.get_selection('poster', mal_id))
+
+
+@Route('poster/*')
+def POSTER(payload: str, params: dict):
+    from resources.lib.ui import artwork_sources
+    mal_id = payload.split('/')[0]
+    url = params.get('url', '')
+    artwork_sources.set_selection('poster', mal_id, url)
+    control.ok_dialog(control.ADDON_NAME, 'Poster set' if url else 'Poster reset to the default')
+    _close_art_picker()
 
 
 def _maybe_refresh_main_menu(log_msg):

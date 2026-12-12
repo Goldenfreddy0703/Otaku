@@ -179,9 +179,8 @@ class WatchlistFlavorBase:
         art = pickle.loads(show_meta['art']) if show_meta else {}
 
         # Fanart
-        fanart = art.get('fanart', poster)
-        if isinstance(fanart, list):
-            fanart = random.choice(fanart) if fanart else poster
+        # Keep the list so xbmc_add_dir applies the user's fanart selection (or the random default)
+        fanart = art.get('fanart') or poster
 
         # Landscape (show-level widescreen thumbnail)
         landscape = None
