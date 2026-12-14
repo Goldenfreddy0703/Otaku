@@ -54,6 +54,15 @@ def get_video_info(li: xbmcgui.ListItem) -> dict:
     return params
 
 
+def open_list(url):
+    """Show a plugin list. Container.Update only works inside a media window, so from
+    the home screen (widgets) the list opens in the Videos window instead."""
+    if xbmc.getCondVisibility('Window.IsMedia'):
+        xbmc.executebuiltin(f"Container.Update({url})")
+    else:
+        xbmc.executebuiltin(f"ActivateWindow(Videos,{url},return)")
+
+
 def main():
     arg = sys.argv[1]
     item = sys.listitem
@@ -103,7 +112,7 @@ def main():
         # Paths look like /animes/<mal_id>/<eps> or /play_movie/<mal_id>/
         parts = path.split(plugin, 1)[1].strip('/').split('/')
         if len(parts) > 1:
-            xbmc.executebuiltin(f"Container.Update({plugin}/trailers_list/{parts[1]})")
+            open_list(f"{plugin}/trailers_list/{parts[1]}")
     else:
         raise KeyError("Could Not find %s in Context Menu Action" % arg)
 

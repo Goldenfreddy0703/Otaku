@@ -152,13 +152,19 @@ def play(mal_id):
 
 def list_videos(mal_id):
     handle = control.HANDLE
-    for video in fetch_videos(mal_id)[:_MAX_ITEMS]:
+    videos = fetch_videos(mal_id)[:_MAX_ITEMS]
+    themes_items = themes.list_items(mal_id)[:_MAX_THEMES]
+    if not videos and not themes_items:
+        # An empty folder rather than a failed one: opened from a widget, a failed folder
+        # leaves the Videos window on its root instead of returning
+        control.notify(control.ADDON_NAME, 'No trailers or themes found', time=3000)
+    for video in videos:
         thumb = _THUMB.format(video['id'])
         liz = xbmcgui.ListItem(label=video['name'], path=_YT_PLAY + video['id'])
         liz.setProperty('IsPlayable', 'true')
         liz.setArt({'thumb': thumb, 'icon': thumb, 'poster': thumb})
         xbmcplugin.addDirectoryItem(handle, _YT_PLAY + video['id'], liz, False)
-    for url, liz in themes.list_items(mal_id)[:_MAX_THEMES]:
+    for url, liz in themes_items:
         xbmcplugin.addDirectoryItem(handle, url, liz, False)
     xbmcplugin.setContent(handle, 'videos')
     xbmcplugin.endOfDirectory(handle)
