@@ -133,7 +133,9 @@ class Anichart(BaseWindow):
                 return
 
             self.position = self.display_list.getSelectedPosition()
-            anime = self.anime_items[self.position]['id']
+            anime = self._selected_mal_id()
+            if not anime:
+                return
             page = 1
 
             choice = context_menu_options[context]
@@ -161,6 +163,15 @@ class Anichart(BaseWindow):
                 params = {}
                 WatchlistIntegration.CONTEXT_MENU(payload, params)
 
+    def _selected_mal_id(self):
+        """MAL ID of the selected show, or None (with a notice) when AnimeSchedule has no MAL link for it yet"""
+        selected_item = self.anime_items[self.position]
+        mal_id = control.safe_call(int, selected_item.get('mal_id'))
+        if not mal_id:
+            control.log(f"[ANICHART] No MAL ID for {selected_item.get('route')}", "warning")
+            control.notify(control.ADDON_NAME, 'This show has no MyAnimeList entry yet')
+        return mal_id
+
     def handle_action(self, actionID) -> None:
         # only act when focus is on our list
         if self.getFocusId() != 1000:
@@ -178,25 +189,14 @@ class Anichart(BaseWindow):
         control.log(f"[ANICHART] Selected item id: {selected_item.get('id', 'N/A')}", "info")
         control.log(f"[ANICHART] Selected item route: {selected_item.get('route', 'N/A')}", "info")
 
-        # Extract MAL ID - try different fields for compatibility
-        anime_id = selected_item.get('mal_id') or selected_item.get('id') or selected_item.get('route')
+        anime_id = self._selected_mal_id()
+        control.log(f"[ANICHART] Resolved anime_id: {anime_id}", "info")
+        if not anime_id:
+            return
 
         # Fetch anime data to ensure it's cached
         from resources.lib.OtakuBrowser import OtakuBrowser
         OtakuBrowser().get_anime_data(anime_id)
-
-        control.log(f"[ANICHART] Resolved anime_id: {anime_id}", "info")
-
-        if not anime_id:
-            control.log("Error: Could not find anime ID in selected item", "error")
-            return
-
-        # Ensure we have a numeric ID for the URL
-        try:
-            if not isinstance(anime_id, int):
-                anime_id = int(anime_id) if anime_id.isdigit() else anime_id
-        except (ValueError, AttributeError):
-            pass
 
         url = f"animes/{anime_id}/"
         self.anime_path = control.addon_url(url)

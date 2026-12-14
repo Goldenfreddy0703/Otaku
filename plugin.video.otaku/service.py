@@ -197,18 +197,25 @@ def prefetch_watchlist():
         control.log(f'### Watchlist prefetch failed: {e}', 'warning')
 
 
-def prefetch_calendar():
-    """Warm AnimeSchedule cache in background at Kodi startup."""
+def prefetch_calendar(keep_fresh=False):
+    """Warm the AnimeSchedule cache at Kodi startup. With keep_fresh (the service stays running),
+    check hourly and refresh the calendar before it expires, so opening it rarely waits on a fetch."""
     if not control.getBool('calendar.prefetch.enabled'):
         return
-    try:
-        from resources.lib.AnimeSchedule import AnimeScheduleCalendar
-        control.log('### Prefetching airing calendar cache')
-        scheduler = AnimeScheduleCalendar()
-        scheduler.get_calendar_data(types=['sub', 'dub', 'raw'])
-        control.log('### Airing calendar prefetch complete')
-    except Exception as e:
-        control.log(f'### Calendar prefetch failed: {e}', 'warning')
+    from resources.lib.AnimeSchedule import AnimeScheduleCalendar, REFRESH_AGE
+    monitor = xbmc.Monitor() if keep_fresh else None
+    while True:
+        try:
+            scheduler = AnimeScheduleCalendar()
+            age = scheduler.cache_age()
+            if age is None or age > REFRESH_AGE:
+                control.log('### Prefetching airing calendar cache')
+                scheduler.get_calendar_data(types=['sub', 'dub', 'raw'], force_refresh=age is not None)
+                control.log('### Airing calendar prefetch complete')
+        except Exception as e:
+            control.log(f'### Calendar prefetch failed: {e}', 'warning')
+        if not keep_fresh or monitor.waitForAbort(3600):
+            break
 
 
 def update_dub_json():
@@ -408,7 +415,7 @@ if __name__ == "__main__":
     # Prefetch watchlist in background thread (non-blocking)
     threading.Thread(target=prefetch_watchlist, daemon=True).start()
     # Prefetch airing calendar in background thread (non-blocking)
-    threading.Thread(target=prefetch_calendar, daemon=True).start()
+    threading.Thread(target=prefetch_calendar, args=(control.getBool('general.kodi.cache'),), daemon=True).start()
     control.log('##################  MAINTENANCE COMPLETE ######################')
     if control.getBool('general.kodi.cache'):
         Monitor().waitForAbort()

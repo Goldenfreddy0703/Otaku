@@ -2,6 +2,8 @@ import datetime
 import json
 import os
 import re
+import threading
+import time
 from html import unescape
 
 from resources.lib.ui import client, database, control, utils
@@ -9,6 +11,49 @@ from resources.lib.endpoints import mdblist, anilist
 
 BASE_URL = "https://animeschedule.net/api/v3"
 WEBSITE_URL = "https://animeschedule.net"
+
+# Bump when the cached calendar format changes, so caches written by older versions are refetched
+CACHE_VERSION = 2
+
+# Show details (MAL ID, description, genres, ...) rarely change, so each show is fetched once and reused
+DETAILS_MAX_AGE = 14 * 86400
+# Shows AnimeSchedule hasn't linked to MAL yet are checked again sooner
+UNLINKED_RETRY_AGE = 6 * 3600
+# Shows that left the calendar are dropped from the details cache after this long
+DETAILS_KEEP_AGE = 60 * 86400
+DETAIL_KEYS = ('route', 'episodes', 'status', 'genres', 'studios', 'description', 'websites', 'stats')
+
+# A calendar fetched with some shows missing (e.g. rate limited) is retried after this long
+INCOMPLETE_CACHE_AGE = 600
+# The service refreshes the calendar in the background once it's this old (it expires at 24 hours)
+REFRESH_AGE = 20 * 3600
+
+# The API token's rate limit (120 requests a minute) is shared by everyone using it, so lookups
+# stop while fewer than this many requests are left and the rest wait for the next refresh
+RATE_LIMIT_RESERVE = 20
+ROUTE_WORKERS = 8
+SEASON_PAGES_MIN_MISSING = 10
+MAX_SEASON_PAGES = 10
+
+
+def _read_json(path):
+    try:
+        with open(path, 'r', encoding='utf-8') as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def _write_json(path, data):
+    """Write through a temp file, so the service and the add-on never see a half-written file"""
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp = f'{path}.{os.getpid()}.{threading.get_ident()}.tmp'
+        with open(tmp, 'w', encoding='utf-8') as f:
+            json.dump(data, f, ensure_ascii=False)
+        os.replace(tmp, path)
+    except Exception as e:
+        control.log(f"AnimESchedule: Error saving {os.path.basename(path)}: {str(e)}", "error")
 
 
 class AnimeScheduleCalendar:
@@ -28,38 +73,49 @@ class AnimeScheduleCalendar:
             # Use 'client_secret' as the Bearer token
             self.token = self.api_info.get('client_secret')
 
-        # Cache for /anime endpoint data (keyed by route)
-        self._anime_cache = {}
-
-        # Cache file path
+        # Cache file paths
         self.cache_file = control.animeschedule_calendar_json
+        self.details_file = os.path.join(os.path.dirname(self.cache_file), 'animeschedule_details.json')
+
+        # Rate limit state from the last response (shared by everyone using the token)
+        self._rate_remaining = None
+        self._rate_reset = 0
 
         # Cache duration in seconds (default: 24 hours)
         self.cache_duration = 86400  # 24 hours
 
+    @staticmethod
+    def _anime_season(month):
+        """Anime season for a month: Winter is Jan-Mar, Spring Apr-Jun, Summer Jul-Sep, Fall Oct-Dec"""
+        return ('winter', 'spring', 'summer', 'fall')[(month - 1) // 3]
+
+    def _headers(self):
+        """AnimeSchedule only includes website links (MAL, AniList, ...) for requests with the API token"""
+        return {'Authorization': f'Bearer {self.token}'} if self.token else {}
+
     def get_calendar_data(self, days=7, types=['sub', 'dub', 'raw'], force_refresh=False):
         """
-        Fetch calendar data using optimized two-step strategy with caching:
-        1. Check cache first (if not forcing refresh)
-        2. If cache is valid, return cached data
-        3. Otherwise, fetch fresh data:
-           a. Fetch timetables (SUB, DUB, RAW)
-           b. Fetch season anime until all pages exhausted
-        4. Save fetched data to cache
+        Calendar for the current week, built from:
+        1. The timetables (one request per release type, refreshed daily)
+        2. Show details (MAL ID, description, genres, ...) kept per show in a details cache,
+           so only shows not seen before (or due a refresh) are fetched
+        3. Ratings, fetched once per refresh and stored with the calendar
+
+        A failed refresh never replaces a good calendar: if the timetables can't be fetched,
+        the last saved calendar is returned even when it's out of date.
 
         Args:
-            days (int): Number of days to fetch (default: 7 for weekly view)
+            days (int): Kept for compatibility, the timetables always cover the current week
             types (list): Release types to fetch ['sub', 'dub', 'raw']
-            force_refresh (bool): If True, bypass cache and fetch fresh data
+            force_refresh (bool): If True, bypass the calendar cache (show details stay cached)
 
         Returns:
-            list: List of anime airing data with enriched information
+            list: Anime airing data with enriched information
         """
         try:
-            # Check cache first (unless forced refresh)
             if not force_refresh:
                 cached_data = self._load_cache()
-                if cached_data:
+                if cached_data is not None:
                     control.log("AnimESchedule: Using cached calendar data", "info")
                     return cached_data
 
@@ -67,172 +123,48 @@ class AnimeScheduleCalendar:
 
             if not self.token:
                 control.log("AnimESchedule token not found, cannot fetch timetables", "warning")
-                return []
+                return self._load_cache(allow_stale=True) or []
 
-            # Get current year and week
             today = datetime.datetime.now()
-            year = today.year
-            week = today.isocalendar()[1]
+            # Timetables use the ISO week (and its year); seasons use the calendar year
+            iso_year, week = today.isocalendar()[0], today.isocalendar()[1]
+            season = self._anime_season(today.month)
 
-            # Determine current season
-            month = today.month
-            if month in [12, 1, 2]:
-                season = 'winter'
-            elif month in [3, 4, 5]:
-                season = 'spring'
-            elif month in [6, 7, 8]:
-                season = 'summer'
-            else:  # 9, 10, 11
-                season = 'fall'
+            # STEP 1: Timetables
+            timetable_results = utils.parallel_fetch([
+                {'func': self._fetch_timetable, 'args': (release_type, iso_year, week), 'kwargs': {}}
+                for release_type in types
+            ])
+            fetched_types = [t for t, res in zip(types, timetable_results) if res is not None]
+            if not fetched_types:
+                control.log("AnimESchedule: Timetables unavailable, keeping the last calendar", "warning")
+                return self._load_cache(allow_stale=True) or []
 
-            # STEP 1: Fetch timetables and collect unique routes
             all_timetable_anime = []
-            unique_routes = set()
-
-            # Build parallel requests for all three timetables
-            timetable_requests = []
-            for release_type in types:
-                timetable_requests.append({
-                    'func': self._fetch_timetable,
-                    'args': (release_type, year, week),
-                    'kwargs': {}
-                })
-
-            # Execute all timetable fetches in parallel
-            timetable_results = utils.parallel_fetch(timetable_requests)
-
-            # Process results
             for release_type, anime_data in zip(types, timetable_results):
-                if anime_data:
-                    for anime in anime_data:
-                        route = anime.get('route')
-                        all_timetable_anime.append({
-                            'route': route,
-                            'type': release_type,
-                            'data': anime
-                        })
-                        unique_routes.add(route)
+                for anime in anime_data or []:
+                    all_timetable_anime.append({'route': anime.get('route'), 'type': release_type, 'data': anime})
+            unique_routes = {entry['route'] for entry in all_timetable_anime if entry['route']}
+            control.log(f"AnimESchedule: Found {len(unique_routes)} unique anime from timetables", "info")
 
-            unique_count = len(unique_routes)
-            control.log(f"AnimESchedule: Found {unique_count} unique anime from timetables", "info")
+            # STEP 2: Show details, fetching only the shows that aren't cached yet
+            details = self._load_details()
+            missing = {route for route in unique_routes if not self._details_fresh(details.get(route))}
+            control.log(f"AnimESchedule: {len(unique_routes) - len(missing)}/{len(unique_routes)} shows cached, fetching {len(missing)}", "info")
+            if missing:
+                self._fetch_details(missing, details, today.year, season)
+            control.log(f"AnimESchedule: Total enriched {len([r for r in unique_routes if r in details])}/{len(unique_routes)} "
+                        f"(rate limit left: {self._rate_remaining})", "info")
 
-            # STEP 2: Fetch season anime in parallel (fixed number of pages)
-            season_anime = {}
-            matched_routes = set()
-
-            # Fetch first 10 pages (covers ~180 anime, enough for most ongoing seasons)
-            max_pages_to_fetch = 10
-
-            control.log(f"AnimESchedule: Fetching {max_pages_to_fetch} pages in parallel", "info")
-
-            # Create parallel requests for multiple pages
-            page_requests = [
-                {
-                    'func': self._fetch_season_anime,
-                    'args': (year, season, page),
-                    'kwargs': {}
-                }
-                for page in range(1, max_pages_to_fetch + 1)
-            ]
-
-            # Fetch all pages in parallel with 10 workers
-            page_results = utils.parallel_fetch(page_requests)
-
-            # Process all results
-            for page_data in page_results:
-                if page_data:
-                    for anime in page_data:
-                        route = anime.get('route')
-                        if route not in season_anime:
-                            season_anime[route] = anime
-
-                        if route in unique_routes:
-                            matched_routes.add(route)
-
-            control.log(f"AnimESchedule: Matched {len(matched_routes)}/{unique_count} from season pages", "info")
-
-            # STEP 3: Individual searches for unmatched routes (parallel with retry)
-            unmatched_routes = unique_routes - matched_routes
-            if unmatched_routes:
-                control.log(f"AnimESchedule: Fetching {len(unmatched_routes)} unmatched routes individually", "info")
-
-                # Create search requests for parallel fetching
-                search_requests = [
-                    {
-                        'func': self._search_anime_by_route,
-                        'args': (route,),
-                        'kwargs': {}
-                    }
-                    for route in sorted(unmatched_routes)
-                ]
-
-                # Parallel search with 25 workers (increased from 20)
-                search_results = utils.parallel_fetch(search_requests)
-
-                # Process results
-                found_count = 0
-                for result in search_results:
-                    if result and isinstance(result, dict):
-                        route = result.get('route')
-                        if route and route in unmatched_routes:
-                            season_anime[route] = result
-                            matched_routes.add(route)
-                            found_count += 1
-
-                control.log(f"AnimESchedule: Individual fetch found {found_count}/{len(unmatched_routes)}", "info")
-
-                # Retry any remaining failures with reduced workers (only if needed)
-                still_unmatched = unmatched_routes - matched_routes
-                if still_unmatched and len(still_unmatched) > 0:
-                    import time
-                    control.log(f"AnimESchedule: Retrying {len(still_unmatched)} failed routes", "info")
-
-                    # Only delay if many failures (>10) to avoid rate limiting
-                    if len(still_unmatched) > 10:
-                        time.sleep(0.5)
-
-                    retry_requests = [
-                        {
-                            'func': self._search_anime_by_route,
-                            'args': (route,),
-                            'kwargs': {}
-                        }
-                        for route in sorted(still_unmatched)
-                    ]
-
-                    # Use 12 workers for retry (increased from 10)
-                    retry_results = utils.parallel_fetch(retry_requests)
-
-                    retry_found = 0
-                    for result in retry_results:
-                        if result and isinstance(result, dict):
-                            route = result.get('route')
-                            if route and route in still_unmatched:
-                                season_anime[route] = result
-                                matched_routes.add(route)
-                                retry_found += 1
-
-                    control.log(f"AnimESchedule: Retry found {retry_found}/{len(still_unmatched)}", "info")
-
-            control.log(f"AnimESchedule: Total enriched {len(matched_routes)}/{unique_count}", "info")
-
-            # Process and return results - GROUP by route to combine all release types
+            # STEP 3: Combine the release types of each show
             anime_by_route = {}
-
             for timetable_entry in all_timetable_anime:
                 route = timetable_entry['route']
-                release_type = timetable_entry['type']
                 raw_anime = timetable_entry['data']
 
-                # Initialize route entry if not exists
                 if route not in anime_by_route:
-                    # Get enriched data from season fetch
-                    enriched_data = season_anime.get(route)
-
-                    # Extract MAL ID
-                    mal_id = None
-                    if enriched_data:
-                        mal_id = self._extract_mal_id(enriched_data)
+                    enriched_data = (details.get(route) or {}).get('data')
+                    mal_id = self._extract_mal_id(enriched_data) if enriched_data else None
 
                     anime_by_route[route] = {
                         'route': route,
@@ -248,36 +180,127 @@ class AnimeScheduleCalendar:
                         'length_min': raw_anime.get('lengthMin'),
                         'is_donghua': raw_anime.get('donghua', False),
                         'media_types': [m['name'] for m in raw_anime.get('mediaTypes', [])],
-                        'genres': [g['name'] for g in enriched_data.get('genres', [])] if enriched_data else [],
-                        'studios': [s['name'] for s in enriched_data.get('studios', [])] if enriched_data else [],
+                        'genres': [g['name'] for g in enriched_data.get('genres') or []] if enriched_data else [],
+                        'studios': [s['name'] for s in enriched_data.get('studios') or []] if enriched_data else [],
                         'description': enriched_data.get('description') if enriched_data else None,
-                        'websites': enriched_data.get('websites', {}) if enriched_data else {},
-                        'stats': enriched_data.get('stats', {}) if enriched_data else {},
+                        'websites': enriched_data.get('websites') or {} if enriched_data else {},
+                        'stats': enriched_data.get('stats') or {} if enriched_data else {},
                         'streams': raw_anime.get('streams', []),
-                        # Initialize release type data
                         'releases': {}
                     }
 
-                # Add release type specific data
-                anime_by_route[route]['releases'][release_type] = {
+                anime_by_route[route]['releases'][timetable_entry['type']] = {
                     'episode_number': raw_anime.get('episodeNumber'),
                     'episode_date': raw_anime.get('episodeDate'),
                 }
 
             result = list(anime_by_route.values())
-            self._enrich_missing_descriptions(result)
 
+            # Missing descriptions (AniList/Jikan) and ratings at the same time. Shows already checked for a
+            # description are skipped until their details are refetched.
+            needs_description = [
+                anime for anime in result
+                if not self._has_description(anime.get('description'))
+                and not (details.get(anime['route']) or {}).get('description_checked')
+            ]
+            _, ratings_ok = utils.parallel_fetch([
+                {'func': self._enrich_missing_descriptions, 'args': (needs_description,), 'kwargs': {}},
+                {'func': self._attach_ratings, 'args': (result,), 'kwargs': {}},
+            ], max_workers=2)
+            for anime in needs_description:
+                entry = details.get(anime['route'])
+                if entry:
+                    entry['description_checked'] = True
+                    if self._has_description(anime.get('description')):
+                        entry['data']['description'] = anime['description']
+            self._save_details(details)
+
+            complete = (len(fetched_types) == len(types) and ratings_ok
+                        and all(route in details for route in unique_routes))
             mal_id_count = len([a for a in result if a.get('mal_id')])
-            control.log(f"AnimESchedule: Returned {len(result)} anime with {mal_id_count} MAL IDs", "info")
+            control.log(f"AnimESchedule: Returned {len(result)} anime with {mal_id_count} MAL IDs{'' if complete else ' (incomplete, retrying soon)'}", "info")
 
-            # Save to cache
-            self._save_cache(result)
-
+            self._save_cache(result, week=week, complete=complete)
             return result
 
         except Exception as e:
             control.log(f"Error fetching AnimeSchedule calendar: {str(e)}", "error")
-            return []
+            return self._load_cache(allow_stale=True) or []
+
+    def _details_fresh(self, entry):
+        """A cached show is reused until it's DETAILS_MAX_AGE old, or UNLINKED_RETRY_AGE when it has no MAL link yet"""
+        if not entry:
+            return False
+        max_age = DETAILS_MAX_AGE if self._extract_mal_id(entry.get('data') or {}) else UNLINKED_RETRY_AGE
+        return time.time() - entry.get('fetched', 0) < max_age
+
+    def _fetch_details(self, missing, details, year, season):
+        """
+        Fetch details for the shows in `missing` and store them in `details`.
+        The season pages cover most shows in a few requests; the rest are fetched one by one.
+        Both send the API token (needed for the MAL links), and the token's rate limit is shared
+        by everyone using it, so lookups stop when it runs low and the rest wait for the next refresh.
+        """
+        now = time.time()
+        remaining = set(missing)
+
+        def store(anime):
+            route = anime.get('route') if isinstance(anime, dict) else None
+            if route in remaining:
+                details[route] = {'fetched': now, 'data': {k: anime[k] for k in DETAIL_KEYS if k in anime}}
+                remaining.discard(route)
+
+        # Season pages are worth it when several shows are missing (e.g. a new season)
+        if len(remaining) >= SEASON_PAGES_MIN_MISSING:
+            first = self._fetch_season_page(year, season, 1)
+            if first:
+                for anime in first.get('anime', []):
+                    store(anime)
+                per_page = len(first.get('anime', [])) or 1
+                pages = min(-(-int(first.get('totalAmount') or 0) // per_page), MAX_SEASON_PAGES)
+                if pages > 1 and remaining:
+                    results = utils.parallel_fetch([
+                        {'func': self._fetch_season_page, 'args': (year, season, page), 'kwargs': {}}
+                        for page in range(2, pages + 1)
+                    ], max_workers=ROUTE_WORKERS)
+                    for page_data in results:
+                        for anime in (page_data or {}).get('anime', []):
+                            store(anime)
+            control.log(f"AnimESchedule: Season pages covered {len(missing) - len(remaining)}/{len(missing)}", "info")
+
+        # The rest one by one (shows from earlier seasons, specials, ...), with one retry pass
+        for attempt in range(2):
+            if not remaining or not self._rate_limit_ok():
+                break
+            if attempt:
+                time.sleep(1)
+            routes = sorted(remaining)
+            results = utils.parallel_fetch([
+                {'func': self._search_anime_by_route, 'args': (route,), 'kwargs': {}}
+                for route in routes
+            ], max_workers=ROUTE_WORKERS)
+            for result in results:
+                store(result)
+
+        if remaining:
+            control.log(f"AnimESchedule: {len(remaining)} shows not fetched, retrying on the next refresh", "info")
+
+    def _attach_ratings(self, anime_list):
+        """Fetch MDBList and AniList ratings once per refresh and keep them with the calendar.
+        Returns False when neither source answered, so the calendar is fetched again soon."""
+        mal_ids = [anime['mal_id'] for anime in anime_list if anime.get('mal_id')]
+        if not mal_ids:
+            return True
+        ratings_map, anilist_ratings_map = [r or {} for r in utils.parallel_fetch([
+            {'func': mdblist.get_ratings_for_mal_ids, 'args': (mal_ids,), 'kwargs': {}},
+            {'func': anilist.get_anilist_ratings_for_mal_ids, 'args': (mal_ids,), 'kwargs': {}},
+        ], max_workers=2)]
+        for anime in anime_list:
+            mal_id = anime.get('mal_id')
+            if mal_id:
+                anime['ratings'] = ratings_map.get(mal_id) or {}
+                anime['anilist_ratings'] = anilist_ratings_map.get(mal_id) or {}
+        return bool(ratings_map or anilist_ratings_map)
 
     @staticmethod
     def _has_description(description):
@@ -359,189 +382,175 @@ class AnimeScheduleCalendar:
 
         control.log(f"AnimESchedule: Synopsis enrichment filled {filled_count} entries", "info")
 
-    def _load_cache(self):
+    def _load_cache(self, allow_stale=False):
         """
-        Load calendar data from cache file if it exists and is not expired
+        Load the calendar cache.
 
         Returns:
-            list: Cached anime data, or None if cache is invalid/expired
+            list: Cached anime data, or None when there is no cache or it needs a refresh
+                  (expired, from another week, from an incomplete fetch that's due a retry,
+                  or written by an older version). With allow_stale, any readable cache is returned.
         """
         try:
-            if not os.path.exists(self.cache_file):
-                control.log("AnimESchedule: No cache file found", "debug")
+            cache_data = _read_json(self.cache_file)
+            if not cache_data or cache_data.get('version') != CACHE_VERSION:
                 return None
-
-            with open(self.cache_file, 'r', encoding='utf-8') as f:
-                cache_data = json.load(f)
-
-            # Check cache timestamp
-            cached_time = cache_data.get('timestamp', 0)
-            current_time = datetime.datetime.now().timestamp()
-
-            if current_time - cached_time > self.cache_duration:
-                control.log(f"AnimESchedule: Cache expired (age: {int(current_time - cached_time)}s)", "debug")
-                return None
-
             anime_data = cache_data.get('data', [])
-            control.log(f"AnimESchedule: Cache valid ({len(anime_data)} anime, age: {int(current_time - cached_time)}s)", "info")
+            if allow_stale:
+                return anime_data
+
+            age = time.time() - cache_data.get('timestamp', 0)
+            max_age = self.cache_duration if cache_data.get('complete', True) else INCOMPLETE_CACHE_AGE
+            if age > max_age:
+                control.log(f"AnimESchedule: Cache expired (age: {int(age)}s)", "debug")
+                return None
+            if cache_data.get('week') != datetime.datetime.now().isocalendar()[1]:
+                control.log("AnimESchedule: Cache is from last week", "debug")
+                return None
+
+            control.log(f"AnimESchedule: Cache valid ({len(anime_data)} anime, age: {int(age)}s)", "info")
             return anime_data
 
         except Exception as e:
             control.log(f"Error loading cache: {str(e)}", "error")
             return None
 
-    def _save_cache(self, anime_data):
-        """
-        Save calendar data to cache file with timestamp
+    def cache_age(self):
+        """Seconds since the calendar was last fetched, or None when there's no usable cache"""
+        cache_data = _read_json(self.cache_file)
+        if not cache_data or cache_data.get('version') != CACHE_VERSION:
+            return None
+        if not cache_data.get('complete', True) or cache_data.get('week') != datetime.datetime.now().isocalendar()[1]:
+            return None
+        return time.time() - cache_data.get('timestamp', 0)
 
-        Args:
-            anime_data (list): Anime data to cache
-        """
-        try:
-            # Ensure directory exists
-            cache_dir = os.path.dirname(self.cache_file)
-            if not os.path.exists(cache_dir):
-                os.makedirs(cache_dir)
+    def _save_cache(self, anime_data, week=None, complete=True):
+        """Save calendar data to the cache file with a timestamp"""
+        _write_json(self.cache_file, {
+            'version': CACHE_VERSION,
+            'timestamp': time.time(),
+            'week': week,
+            'complete': complete,
+            'data': anime_data
+        })
+        control.log(f"AnimESchedule: Saved {len(anime_data)} anime to cache", "info")
 
-            cache_data = {
-                'timestamp': datetime.datetime.now().timestamp(),
-                'data': anime_data
-            }
+    def _load_details(self):
+        data = _read_json(self.details_file)
+        if not data or data.get('version') != CACHE_VERSION:
+            return {}
+        # Drop shows that haven't been on the calendar for a while
+        cutoff = time.time() - DETAILS_KEEP_AGE
+        return {route: entry for route, entry in data.get('shows', {}).items() if entry.get('fetched', 0) > cutoff}
 
-            with open(self.cache_file, 'w', encoding='utf-8') as f:
-                json.dump(cache_data, f, ensure_ascii=False, indent=2)
-
-            control.log(f"AnimESchedule: Saved {len(anime_data)} anime to cache", "info")
-
-        except Exception as e:
-            control.log(f"Error saving cache: {str(e)}", "error")
+    def _save_details(self, details):
+        _write_json(self.details_file, {'version': CACHE_VERSION, 'shows': details})
 
     def clear_cache(self):
-        """Clear the calendar cache file"""
-        try:
-            if os.path.exists(self.cache_file):
-                os.remove(self.cache_file)
-                control.log("AnimESchedule: Cache cleared", "info")
-                return True
-            return False
-        except Exception as e:
-            control.log(f"Error clearing cache: {str(e)}", "error")
-            return False
+        """Clear the calendar and show details caches"""
+        cleared = False
+        for path in (self.cache_file, self.details_file):
+            try:
+                if os.path.exists(path):
+                    os.remove(path)
+                    cleared = True
+            except Exception as e:
+                control.log(f"Error clearing cache: {str(e)}", "error")
+        if cleared:
+            control.log("AnimESchedule: Cache cleared", "info")
+        return cleared
+
+    def _get(self, url, params=None, timeout=10):
+        """GET with the API token, noting the shared rate limit from the response headers"""
+        response = client.get(url, params=params, headers=self._headers(), timeout=timeout)
+        headers = getattr(response, 'headers', None) or {}
+        remaining = control.safe_call(int, headers.get('X-Ratelimit-Remaining'))
+        if remaining is not None:
+            self._rate_remaining = remaining
+            self._rate_reset = control.safe_call(float, headers.get('X-Ratelimit-Reset'), default=0)
+        return response
+
+    def _rate_limit_ok(self):
+        """False when the shared token budget is nearly used up for this minute"""
+        if self._rate_remaining is None or time.time() > self._rate_reset:
+            return True
+        return self._rate_remaining > RATE_LIMIT_RESERVE
 
     def _fetch_timetable(self, release_type, year, week):
         """
-        Fetch timetable data from AnimESchedule API with Bearer token auth
+        Fetch the timetable for one release type
 
         Args:
             release_type (str): 'sub', 'dub', or 'raw'
-            year (int): Year (e.g., 2025)
-            week (int): Week number (1-53)
+            year (int): ISO year
+            week (int): ISO week number (1-53)
 
         Returns:
-            list: Anime data for the specified week
+            list: Anime data for the week, or None on error
         """
         try:
-            url = f"{BASE_URL}/timetables/{release_type}"
-            params = {
-                'year': year,
-                'week': week
-            }
-            headers = {
-                'Authorization': f'Bearer {self.token}'
-            }
-
-            # Note: client.get() might not support headers, so we use client directly
-            response = client.get(url, params=params, headers=headers)
-
+            response = self._get(f"{BASE_URL}/timetables/{release_type}", params={'year': year, 'week': week})
             if response.status_code == 200:
-                return response.json()
-            else:
-                control.log(f"Failed to fetch {release_type} timetable: {response.status_code}", "error")
-                return None
+                data = response.json()
+                if isinstance(data, list):
+                    return data
+            control.log(f"Failed to fetch {release_type} timetable: {response.status_code}", "error")
+            return None
 
         except Exception as e:
             control.log(f"Error in _fetch_timetable: {str(e)}", "error")
             return None
 
-    def _fetch_season_anime(self, year, season, page):
+    def _fetch_season_page(self, year, season, page):
         """
-        Fetch anime for a specific season and year
-
-        Args:
-            year (int): Year (e.g., 2025)
-            season (str): Season ('winter', 'spring', 'summer', 'fall')
-            page (int): Page number (1-indexed)
+        Fetch one page of the season's ongoing anime
 
         Returns:
-            list: Anime list for the page, or empty list on error
+            dict: {'page', 'totalAmount', 'anime': [...]}, or None on error
         """
+        if not self._rate_limit_ok():
+            return None
         try:
-            url = f"{BASE_URL}/anime"
-            params = {
+            response = self._get(f"{BASE_URL}/anime", params={
                 'year': year,
                 'seasons': season,
                 'airing-statuses': 'ongoing',
                 'page': page
-            }
-
-            response = client.get(url, params=params)
-
+            })
             if response.status_code == 200:
                 data = response.json()
-                anime_list = data.get('anime', []) if isinstance(data, dict) else (data if isinstance(data, list) else [])
-                return anime_list
-
-            return []
+                if isinstance(data, dict):
+                    return data
+            return None
 
         except Exception as e:
             control.log(f"Error fetching season anime page {page}: {str(e)}", "debug")
-            return []
+            return None
 
     def _search_anime_by_route(self, route):
         """
-        Fetch anime by route slug using direct endpoint with retry logic
-
-        Args:
-            route (str): Anime route slug
+        Fetch one anime by its route slug
 
         Returns:
-            dict: Anime data if found, None otherwise
+            dict: Anime data if found, None otherwise (including when the rate limit is low)
         """
-        import time
-
-        max_attempts = 2
-        retry_delay = 0.2  # Reduced from 0.3 for faster retries
-
-        for attempt in range(max_attempts):
-            try:
-                # Use direct route endpoint: /anime/{route}
-                url = f"{BASE_URL}/anime/{route}"
-
-                response = client.get(url, timeout=6)  # Reduced from 8 to 6 seconds
-
-                if response.status_code == 200:
-                    data = response.json()
-                    # Direct endpoint returns single anime object, not a list
-                    if data and isinstance(data, dict):
-                        return data
-
-                # If we got here, no results or bad status - try again
-                if attempt < max_attempts - 1:
-                    time.sleep(retry_delay)
-
-            except Exception as e:
-                if attempt < max_attempts - 1:
-                    time.sleep(retry_delay)
-                else:
-                    control.log(f"Error fetching route {route} after {max_attempts} attempts: {str(e)}", "debug")
-
+        if not self._rate_limit_ok():
+            return None
+        try:
+            response = self._get(f"{BASE_URL}/anime/{route}", timeout=6)
+            if response.status_code == 200:
+                data = response.json()
+                if data and isinstance(data, dict):
+                    return data
+        except Exception as e:
+            control.log(f"Error fetching route {route}: {str(e)}", "debug")
         return None
 
     def _extract_mal_id(self, anime):
         """Extract MAL ID from anime data"""
         # Check websites.mal link for MAL ID
-        websites = anime.get('websites', {})
-        mal_link = websites.get('mal', '')
+        websites = anime.get('websites') or {}
+        mal_link = websites.get('mal') or ''
 
         if mal_link:
             # Extract from URL like "myanimelist.net/anime/5114/Title"
@@ -611,16 +620,6 @@ class AnimeScheduleCalendar:
         # Get user's title language preference (0=romaji, 1=english)
         title_lang_pref = control.getInt("titlelanguage")
 
-        # Collect all MAL IDs for batch ratings fetch
-        mal_ids = [anime.get('mal_id') for anime in anime_list if anime.get('mal_id')]
-
-        # Fetch ratings for all anime in one batch request (MDBList and AniList)
-        ratings_map = {}
-        anilist_ratings_map = {}
-        if mal_ids:
-            ratings_map = control.safe_call(mdblist.get_ratings_for_mal_ids, mal_ids, default={})
-            anilist_ratings_map = control.safe_call(anilist.get_anilist_ratings_for_mal_ids, mal_ids, default={})
-
         formatted_items = []
 
         for anime in anime_list:
@@ -682,9 +681,9 @@ class AnimeScheduleCalendar:
                 primary_ep = raw_ep or sub_ep or dub_ep
                 primary_date = raw_date or sub_date or dub_date
 
-                # Get MDBList ratings for this anime
+                # MDBList ratings, fetched with the calendar (see _attach_ratings)
                 mal_id = anime.get('mal_id')
-                mdblist_ratings = ratings_map.get(mal_id, {}) if mal_id else {}
+                mdblist_ratings = anime.get('ratings') or {}
 
                 rating_mal = mdblist_ratings.get('mal', 0.0)
 
@@ -708,7 +707,7 @@ class AnimeScheduleCalendar:
                 rating_average = mdblist_ratings.get('score_average', 0)
 
                 # Get AniList rating for this anime
-                anilist_ratings = anilist_ratings_map.get(mal_id, {}) if mal_id else {}
+                anilist_ratings = anime.get('anilist_ratings') or {}
                 # anilist_score is 0-100 scale from AniList API, convert to 0-10 decimal
                 anilist_score_raw = anilist_ratings.get('anilist_score', 0)
                 rating_anilist = round(anilist_score_raw / 10.0, 1) if anilist_score_raw > 0 else 0.0
@@ -970,7 +969,7 @@ class AnimeScheduleCalendar:
                 "mal-ids": mal_id
             }
 
-            response = client.get(f"{BASE_URL}/anime", params=params)
+            response = client.get(f"{BASE_URL}/anime", params=params, headers=self._headers())
 
             if response:
                 data = response.json()
