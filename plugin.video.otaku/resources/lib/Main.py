@@ -26,7 +26,7 @@ import sys
 import random
 
 from resources.lib import MetaBrowser
-from resources.lib.ui import control, database, utils
+from resources.lib.ui import control, database, themes, trailers, utils
 from resources.lib.ui.router import Route, multi_route
 from resources.lib.WatchlistIntegration import add_watchlist
 
@@ -522,6 +522,21 @@ def ANIMES_PAGE(payload, params):
     mal_id, eps_watched = payload.rsplit("/")
     anime_general, content = MetaBrowser.get_anime_init(mal_id)
     control.draw_items(anime_general, content)
+
+
+@Route('trailers_play/*')
+def TRAILERS_PLAY(payload, params):
+    trailers.play(payload.split('/')[0])
+
+
+@Route('trailers_list/*')
+def TRAILERS_LIST(payload, params):
+    trailers.list_videos(payload.split('/')[0])
+
+
+@Route('theme_play/*')
+def THEME_PLAY(payload, params):
+    themes.play(params)
 
 
 @Route('find_recommendations/*')
