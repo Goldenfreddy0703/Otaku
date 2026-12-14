@@ -112,12 +112,7 @@ class SIMKLAPI:
         if isinstance(clearlogo, list):
             clearlogo = random.choice(clearlogo) if clearlogo else ''
         tvshowtitle = kodi_meta['title_userPreferred']
-        if not (eps_watched := kodi_meta.get('eps_watched')) and control.getBool('interface.watchlist.data'):
-            from resources.lib.WatchlistFlavor import WatchlistFlavor
-            merged = WatchlistFlavor.get_merged_watchlist_eps_watched(mal_id)
-            if merged is not None:
-                eps_watched = kodi_meta['eps_watched'] = merged
-                database.update_kodi_meta(mal_id, kodi_meta)
+        eps_watched = indexers.get_eps_watched(mal_id, kodi_meta)
         episodes = database.get_episode_list(mal_id)
         dub_data = indexers.process_dub(mal_id, kodi_meta['ename']) if control.getBool('jz.dub') else None
         if episodes:

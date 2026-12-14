@@ -6,10 +6,34 @@ from resources.lib import endpoints
 from resources.lib.ui import database, control, utils
 
 
+def get_eps_watched(mal_id, kodi_meta):
+    """Episodes watched, for marking an episode list.
+
+    With ``interface.watchlist.data`` on, the tracker's count wins over the local copy, so progress
+    made on another device shows here too. The local copy is updated to match and is used when no
+    tracker has the show.
+    """
+    eps_watched = kodi_meta.get('eps_watched')
+    if not control.getBool('interface.watchlist.data'):
+        return eps_watched
+    from resources.lib.WatchlistFlavor import WatchlistFlavor
+    tracker = WatchlistFlavor.get_merged_watchlist_eps_watched(mal_id)
+    if tracker is None:
+        return eps_watched
+    if str(tracker) != str(eps_watched):
+        kodi_meta['eps_watched'] = tracker
+        database.update_kodi_meta(mal_id, kodi_meta)
+    return tracker
+
+
 def parse_episodes(res, eps_watched, dub_data=None):
     parsed = pickle.loads(res['kodi_meta'])
-    if eps_watched and int(eps_watched) >= res['number']:
-        parsed['info']['playcount'] = 1
+    # Stored rows keep the mark from when they were fetched, so follow the current count both ways
+    if eps_watched not in (None, ''):
+        if int(eps_watched) >= res['number']:
+            parsed['info']['playcount'] = 1
+        else:
+            parsed['info'].pop('playcount', None)
     if control.getBool('interface.cleantitles') and parsed['info'].get('playcount') != 1:
         parsed['info']['title'] = f'Episode {res["number"]}'
         parsed['info']['plot'] = None
