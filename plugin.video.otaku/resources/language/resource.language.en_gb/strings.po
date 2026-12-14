@@ -2084,3 +2084,11 @@ msgstr ""
 msgctxt "#30518"
 msgid "Use 24-hour clock for air times"
 msgstr ""
+
+msgctxt "#30519"
+msgid "Show next episode and airing status on widgets"
+msgstr ""
+
+msgctxt "#30520"
+msgid "Adds the airing status, next episode air date, time and title, or the last episode of a finished show, to Currently Watching and Next Up items. Skins that support TMDb Helper's airing properties show them."
+msgstr ""
