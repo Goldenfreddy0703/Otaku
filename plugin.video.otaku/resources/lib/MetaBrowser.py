@@ -1,3 +1,4 @@
+import datetime
 import pickle
 
 from resources.lib.ui import control, database, utils
@@ -142,7 +143,33 @@ def _get_next_up_api():
     return _NEXT_UP_API
 
 
-def get_next_up_meta(mal_id, episode_num):
+def _apply_airing_at(episode_meta, airing_at):
+    if isinstance(airing_at, (int, float)) and not isinstance(airing_at, bool) and airing_at > 0:
+        try:
+            airing_date = datetime.datetime.fromtimestamp(airing_at).date()
+        except (OverflowError, OSError, ValueError):
+            return episode_meta
+        known = _date_part(episode_meta.get('aired'))
+        # AniList can number episodes differently from MAL (e.g. counting a pre-release
+        # special). When its broadcast date disagrees with the known date by more than a
+        # day, it refers to another episode: keep the known date and flag the conflict.
+        if known and abs((airing_date - known).days) > 1:
+            episode_meta['airing_at_conflict'] = True
+        else:
+            episode_meta['aired'] = airing_date.strftime('%Y-%m-%d')
+    return episode_meta
+
+
+def _date_part(aired):
+    # Parsed by hand: datetime.strptime fails intermittently in Kodi's embedded Python.
+    try:
+        year, month, day = (int(part) for part in str(aired)[:10].split('-'))
+        return datetime.date(year, month, day)
+    except (ValueError, TypeError):
+        return None
+
+
+def get_next_up_meta(mal_id, episode_num, airing_at=None):
     """
     Fetch episode metadata for Next Up feature.
     Used by all watchlist flavors for consistent episode metadata.
@@ -150,6 +177,7 @@ def get_next_up_meta(mal_id, episode_num):
     Args:
         mal_id: MyAnimeList ID
         episode_num: Episode number to fetch metadata for
+        airing_at: Optional Unix time of the episode's broadcast; overrides the aired date
 
     Returns:
         dict with: title, image, plot, aired, rating
@@ -183,9 +211,9 @@ def get_next_up_meta(mal_id, episode_num):
                         episode_meta['rating'] = info['rating'].get('score')
                         episode_meta['rating_source'] = info['rating'].get('source', '')
 
-                    # If we have good data, return early
-                    if episode_meta['title'] and episode_meta['title'] != f'Episode {episode_num}':
-                        return episode_meta
+                    # If we have a good title and a date, return early
+                    if episode_meta['title'] and episode_meta['title'] != f'Episode {episode_num}' and episode_meta['aired']:
+                        return _apply_airing_at(episode_meta, airing_at)
         except (IndexError, TypeError, KeyError) as e:
             control.log(f"Episode cache lookup failed for {mal_id} ep {episode_num}: {str(e)}")
 
@@ -218,7 +246,7 @@ def get_next_up_meta(mal_id, episode_num):
         control.log(f"Simkl episode meta fetch failed: {str(e)}")
 
     # Try AniZip as fallback
-    if not episode_meta['title']:
+    if not episode_meta['title'] or not episode_meta['aired']:
         try:
             anizip_eps = next_up_api.get_anizip_episode_meta(mal_id)
             if anizip_eps:
@@ -254,4 +282,4 @@ def get_next_up_meta(mal_id, episode_num):
     if not episode_meta['title']:
         episode_meta['title'] = f'Episode {episode_num}'
 
-    return episode_meta
+    return _apply_airing_at(episode_meta, airing_at)
