@@ -70,19 +70,19 @@ def main():
     plugin = 'plugin://plugin.video.otaku'
     if arg == 'findrecommendations':
         path = path.split(plugin, 1)[1]
-        xbmc.executebuiltin(f"Container.Update({plugin}/find_recommendations{path})")
+        open_list(f"{plugin}/find_recommendations{path}")
     elif arg == 'findrelations':
         path = path.split(plugin, 1)[1]
-        xbmc.executebuiltin(f"Container.Update({plugin}/find_relations{path})")
+        open_list(f"{plugin}/find_relations{path}")
     elif arg == 'getwatchorder':
         path = path.split(plugin, 1)[1]
-        xbmc.executebuiltin(f"Container.Update({plugin}/watch_order{path})")
+        open_list(f"{plugin}/watch_order{path}")
     elif arg == 'viewreviews':
         path = path.split(plugin, 1)[1]
-        xbmc.executebuiltin(f"Container.Update({plugin}/anime_reviews{path})")
+        open_list(f"{plugin}/anime_reviews{path}")
     elif arg == 'viewstatistics':
         path = path.split(plugin, 1)[1]
-        xbmc.executebuiltin(f"Container.Update({plugin}/anime_statistics{path})")
+        open_list(f"{plugin}/anime_statistics{path}")
     elif arg == 'rescrape':
         params = get_video_info(item)
         params['rescrape'] = 'true'
@@ -107,7 +107,10 @@ def main():
         xbmc.executebuiltin(f"RunPlugin({plugin}/marked_as_watched{path})")
     elif arg == 'fanartselect':
         path = path.split(plugin, 1)[1]
-        xbmc.executebuiltin(f"Container.Update({plugin}/fanart_select{path})")
+        open_list(f"{plugin}/fanart_select{path}")
+    elif arg == 'posterselect':
+        path = path.split(plugin, 1)[1]
+        open_list(f"{plugin}/poster_select{path}")
     elif arg == 'trailers':
         # Paths look like /animes/<mal_id>/<eps> or /play_movie/<mal_id>/
         parts = path.split(plugin, 1)[1].strip('/').split('/')
