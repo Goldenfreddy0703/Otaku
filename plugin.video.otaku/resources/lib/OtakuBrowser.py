@@ -132,7 +132,9 @@ class OtakuBrowser(BrowserBase):
         Returns the parsed JSON response or None on error.
         """
         mal_res = database.get(self.get_mal_base_res, 24, f"{self._BASE_URL}/anime/{mal_id}")
-        data = mal_res.get('data', None)
+        data = mal_res.get('data') if mal_res else None
+        if not data:
+            return None
         mal_id = data['mal_id']
         anilist_res = self.get_anilist_base_res([mal_id])
         get_meta.collect_meta([data])
