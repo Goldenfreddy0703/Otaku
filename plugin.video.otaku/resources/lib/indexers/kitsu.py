@@ -33,14 +33,15 @@ class KitsuAPI:
                 'page[offset]': (page - 1) * 20
             }
             response = client.get(url, params=params)
-            if response:
-                res = response.json()
-                res_data.extend(res['data'])
-                if 'next' not in res['links']:
-                    break
-                page += 1
-                if page % 3 == 0:
-                    time.sleep(2)
+            if not response:
+                return []  # an incomplete list would be stored as the whole one
+            res = response.json()
+            res_data.extend(res['data'])
+            if 'next' not in res['links']:
+                break
+            page += 1
+            if page % 3 == 0:
+                time.sleep(2)
         return res_data
 
     @staticmethod
