@@ -6,7 +6,6 @@ import pickle
 import random
 import re
 
-from bs4 import BeautifulSoup
 from functools import partial
 
 from resources.lib.ui import database, control, client, utils, get_meta
@@ -290,7 +289,7 @@ class MalBrowser(BrowserBase):
     def get_recommendations(self, mal_id, page):
         recommendations = database.get(self.get_base_res, 24, f'{self._BASE_URL}/anime/{mal_id}/recommendations')
         if not recommendations:
-            return []
+            return None
         get_meta.collect_meta(recommendations['data'])
 
         recommendation_res = []
@@ -311,7 +310,7 @@ class MalBrowser(BrowserBase):
     def get_relations(self, mal_id):
         relations = database.get(self.get_base_res, 24, f'{self._BASE_URL}/anime/{mal_id}/relations')
         if not relations:
-            return []
+            return None
         meta_ids = [{'mal_id': entry['mal_id']} for relation in relations['data'] for entry in relation['entry']]
         get_meta.collect_meta(meta_ids)
 
@@ -331,27 +330,18 @@ class MalBrowser(BrowserBase):
         return list(map(mapfunc, relation_res))
 
     def get_watch_order(self, mal_id):
-        url = 'https://chiaki.site/?/tools/watch_order/id/{}'.format(mal_id)
-        response = client.get(url)
-        soup = BeautifulSoup(response.text, 'html.parser') if response else None
-
-        anime_info = soup.find('tr', {'data-id': str(mal_id)}) if soup else None
+        mal_ids = self.get_watch_order_ids(mal_id)
+        if not mal_ids:
+            return mal_ids
         watch_order_list = []
-        if anime_info is not None:
-            mal_links = soup.find_all('a', href=re.compile(r'https://myanimelist\.net/anime/\d+'))
-            mal_ids = []
-            for link in mal_links:
-                m = re.search(r'\d+', link['href'])
-                if m:
-                    mal_ids.append(m.group())
-            get_meta.collect_meta([{'mal_id': mid} for mid in mal_ids])
+        get_meta.collect_meta([{'mal_id': mid} for mid in mal_ids])
 
-            for idx, idmal in enumerate(mal_ids):
-                data = self._fetch_mal_anime_data(idmal)
-                if data is not None:
-                    watch_order_list.append(data)
-                if (idx + 1) % 3 == 0:
-                    control.sleep(1000)
+        for idx, idmal in enumerate(mal_ids):
+            data = self._fetch_mal_anime_data(idmal)
+            if data is not None:
+                watch_order_list.append(data)
+            if (idx + 1) % 3 == 0:
+                control.sleep(1000)
 
         mapfunc = partial(self.base_mal_view, completed=self.open_completed())
         return list(map(mapfunc, watch_order_list))

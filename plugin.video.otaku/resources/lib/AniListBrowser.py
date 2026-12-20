@@ -6,7 +6,6 @@ import random
 import re
 import os
 
-from bs4 import BeautifulSoup
 from functools import partial
 from resources.lib.ui import database, get_meta, utils, control, client
 from resources.lib.ui.BrowserBase import BrowserBase
@@ -315,6 +314,8 @@ class AniListBrowser(BrowserBase):
             'idMal': mal_id
         }
         recommendations = database.get(self.get_recommendations_res, 24, variables)
+        if recommendations is None:
+            return None
         return self.process_recommendations_view(recommendations, f'find_recommendations/{mal_id}?page=%d', page)
 
     def get_relations(self, mal_id):
@@ -322,38 +323,23 @@ class AniListBrowser(BrowserBase):
             'idMal': mal_id
         }
         relations = database.get(self.get_relations_res, 24, variables)
+        if relations is None:
+            return None
         return self.process_relations_view(relations)
 
     def get_watch_order(self, mal_id):
-        url = 'https://chiaki.site/?/tools/watch_order/id/{}'.format(mal_id)
-        response = client.get(url)
-        if response:
-            soup = BeautifulSoup(response.text, 'html.parser')
-        else:
-            soup = None
-
-        # Find the element with the desired information
-        anime_info = soup.find('tr', {'data-id': str(mal_id)})
-
-        watch_order_list = []
-        if anime_info is not None:
-            mal_links = soup.find_all('a', href=re.compile(r'https://myanimelist\.net/anime/\d+'))
-            mal_ids = []
-            for link in mal_links:
-                m = re.search(r'\d+', link['href'])
-                if m:
-                    mal_ids.append(m.group())
-            for idmal in mal_ids:
-                variables = {
-                    'idMal': int(idmal),
-                    'type': "ANIME"
-                }
-
-                anilist_item = database.get(self.get_anilist_res_with_mal_id, 24, variables)
-                if anilist_item is not None:
-                    watch_order_list.append(anilist_item)
-
-        return self.process_watch_order_view(watch_order_list)
+        mal_ids = self.get_watch_order_ids(mal_id)
+        if not mal_ids:
+            return mal_ids
+        found = {}
+        for start in range(0, len(mal_ids), 25):
+            ids = [int(i) for i in mal_ids[start:start + 25]]
+            media = database.get(self.get_anilist_res_with_mal_ids, 24, ids)
+            if media is None:
+                return None
+            found.update((str(m['idMal']), m) for m in media)
+        # AniList doesn't have every title MAL has; the missing ones are left out
+        return self.process_watch_order_view([found[i] for i in mal_ids if i in found])
 
     @staticmethod
     def _normalize_anilist_review_node(node):
@@ -900,6 +886,8 @@ class AniListBrowser(BrowserBase):
         '''
 
         response = client.post(self._BASE_URL, json_data={'query': query, 'variables': variables})
+        if not response:
+            return None
         results = response.json()
 
         if "errors" in results.keys():
@@ -993,6 +981,8 @@ class AniListBrowser(BrowserBase):
         '''
 
         response = client.post(self._BASE_URL, json_data={'query': query, 'variables': variables})
+        if not response:
+            return None
         results = response.json()
 
         if "errors" in results.keys():
@@ -1088,9 +1078,10 @@ class AniListBrowser(BrowserBase):
         if json_res:
             return json_res
 
-    def get_anilist_res_with_mal_id(self, variables):
+    def get_anilist_res_with_mal_ids(self, mal_ids):
+        """Several titles in one request. Ids AniList doesn't know are missing from the result."""
         query = '''
-        query($idMal: Int, $type: MediaType){Media(idMal: $idMal, type: $type) {
+        query($ids: [Int]){Page(page: 1, perPage: 50){media(idMal_in: $ids, type: ANIME) {
             id
             idMal
             title {
@@ -1151,18 +1142,16 @@ class AniListBrowser(BrowserBase):
                 }
             }
             }
-        }
+        }}
         '''
-        response = client.post(self._BASE_URL, json_data={'query': query, 'variables': variables})
+
+        response = client.post(self._BASE_URL, json_data={'query': query, 'variables': {'ids': mal_ids}})
+        if not response:
+            return None
         results = response.json()
-
-        if "errors" in results.keys():
-            return
-
-        json_res = results.get('data', {}).get('Media')
-
-        if json_res:
-            return json_res
+        if "errors" in results:
+            return None
+        return ((results.get('data') or {}).get('Page') or {}).get('media')
 
     def process_anilist_view(self, json_res, base_plugin_url, page):
         if not json_res or not json_res.get('ANIME'):

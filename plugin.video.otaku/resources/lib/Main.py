@@ -539,12 +539,24 @@ def THEME_PLAY(payload, params):
     themes.play(params)
 
 
+def _related_mal_id(payload):
+    """MAL id from the path of a title, movie or episode, or from a bare id (next page links)."""
+    parts = payload.strip('/').split('/')
+    return parts[1] if len(parts) > 1 else parts[0]
+
+
+def draw_related_titles(items):
+    if not items:
+        control.notify(control.ADDON_NAME, control.lang(30557 if items is None else 30556))
+    control.draw_items(items or [], 'tvshows')
+
+
 @Route('find_recommendations/*')
 def FIND_RECOMMENDATIONS(payload, params):
-    path, mal_id, eps_watched = payload.rsplit("/")
+    mal_id = _related_mal_id(payload)
     page = int(params.get('page', 1))
     items = BROWSER.get_recommendations(mal_id, page)
-    control.draw_items(items, 'tvshows')
+    draw_related_titles(items)
     control.schedule_next_page_prefetch(
         items,
         lambda mid=mal_id, p=page + 1: BROWSER.get_recommendations(mid, p))
@@ -552,14 +564,12 @@ def FIND_RECOMMENDATIONS(payload, params):
 
 @Route('find_relations/*')
 def FIND_RELATIONS(payload, params):
-    path, mal_id, eps_watched = payload.rsplit("/")
-    control.draw_items(BROWSER.get_relations(mal_id), 'tvshows')
+    draw_related_titles(BROWSER.get_relations(_related_mal_id(payload)))
 
 
 @Route('watch_order/*')
 def WATCH_ORDER(payload, params):
-    path, mal_id, eps_watched = payload.rsplit("/")
-    control.draw_items(BROWSER.get_watch_order(mal_id), 'tvshows')
+    draw_related_titles(BROWSER.get_watch_order(_related_mal_id(payload)))
 
 
 @Route('anime_reviews/*')

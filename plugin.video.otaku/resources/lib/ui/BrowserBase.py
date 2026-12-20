@@ -9,7 +9,8 @@ import base64
 import re
 import urllib.parse
 
-from resources.lib.ui import client, control, utils
+from bs4 import BeautifulSoup
+from resources.lib.ui import client, control, database, utils
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -27,6 +28,23 @@ class BrowserBase(object):
         'noadsalt', 'swish', 'streamtape', 'streamwish', 't-cloud', 'vidcdn',
         'vidhide', 'vidplay', 'vidsrc', 'vidstream', 'yourupload', 'zto'
     )
+
+    @staticmethod
+    def _fetch_watch_order(mal_id):
+        """MAL ids in watch order from chiaki.site, [] if it has none, None if the site didn't answer."""
+        response = client.get(f'https://chiaki.site/?/tools/watch_order/id/{mal_id}')
+        if not response:
+            return None
+        soup = BeautifulSoup(response.text, 'html.parser')
+        if soup.find('tr', {'data-id': str(mal_id)}) is None:
+            return []
+        links = soup.find_all('a', href=re.compile(r'https://myanimelist\.net/anime/\d+'))
+        return list(dict.fromkeys(re.search(r'/anime/(\d+)', link['href']).group(1) for link in links))
+
+    @staticmethod
+    def get_watch_order_ids(mal_id):
+        # The site blocks an address for hours after a few requests, so keep each answer for a week
+        return database.get(BrowserBase._fetch_watch_order, 168, str(mal_id))
 
     @staticmethod
     def handle_paging(hasnextpage, base_url, page):

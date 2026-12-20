@@ -6,7 +6,6 @@ import pickle
 import random
 import re
 
-from bs4 import BeautifulSoup
 from functools import partial
 
 from resources.lib.ui import database, control, client, utils, get_meta
@@ -333,11 +332,15 @@ class OtakuBrowser(BrowserBase):
 
     def get_recommendations(self, mal_id, page, prefix=None):
         recommendations = database.get(self.get_mal_base_res, 24, f"{self._BASE_URL}/anime/{mal_id}/recommendations")
+        if not recommendations:
+            return None
         base_plugin_url = f"{prefix}?page=%d" if prefix else "recommendations?page=%d"
         return self.process_otaku_view(recommendations, base_plugin_url, page)
 
     def get_relations(self, mal_id, page=1, prefix=None):
         relations = database.get(self.get_mal_base_res, 24, f'{self._BASE_URL}/anime/{mal_id}/relations')
+        if not relations:
+            return None
         for item in relations.get('data', []):
             if 'entry' in item and isinstance(item['entry'], list):
                 item['entry'] = [entry for entry in item['entry'] if entry.get('type', '').lower() == 'anime']
@@ -345,33 +348,24 @@ class OtakuBrowser(BrowserBase):
         return self.process_otaku_view(relations, base_plugin_url, page)
 
     def get_watch_order(self, mal_id):
-        url = 'https://chiaki.site/?/tools/watch_order/id/{}'.format(mal_id)
-        response = client.get(url)
-        soup = BeautifulSoup(response.text, 'html.parser') if response else None
-
-        anime_info = soup.find('tr', {'data-id': str(mal_id)}) if soup else None
+        mal_ids = self.get_watch_order_ids(mal_id)
+        if not mal_ids:
+            return mal_ids
         watch_order_list = []
-        if anime_info is not None:
-            mal_links = soup.find_all('a', href=re.compile(r'https://myanimelist\.net/anime/\d+'))
-            mal_ids = []
-            for link in mal_links:
-                m = re.search(r'\d+', link['href'])
-                if m:
-                    mal_ids.append(m.group())
-            get_meta.collect_meta([{'mal_id': mid} for mid in mal_ids])
+        get_meta.collect_meta([{'mal_id': mid} for mid in mal_ids])
 
-            retry_limit = 3
-            for idx, idmal in enumerate(mal_ids):
-                retries = 0
-                while retries < retry_limit:
-                    mal_item = database.get(self.get_mal_base_res, 24, f'{self._BASE_URL}/anime/{idmal}')
-                    if mal_item is not None and 'data' in mal_item:
-                        watch_order_list.append(mal_item['data'])
-                        break
-                    retries += 1
-                    control.sleep(int(100 * retries))
-                if (idx + 1) % 3 == 0:
-                    control.sleep(1000)
+        retry_limit = 3
+        for idx, idmal in enumerate(mal_ids):
+            retries = 0
+            while retries < retry_limit:
+                mal_item = database.get(self.get_mal_base_res, 24, f'{self._BASE_URL}/anime/{idmal}')
+                if mal_item is not None and 'data' in mal_item:
+                    watch_order_list.append(mal_item['data'])
+                    break
+                retries += 1
+                control.sleep(int(100 * retries))
+            if (idx + 1) % 3 == 0:
+                control.sleep(1000)
 
         mapfunc = partial(self.base_otaku_view, completed=self.open_completed())
         return list(map(mapfunc, watch_order_list))
