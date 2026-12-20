@@ -209,6 +209,14 @@ class TorBox:
                 if torrent_file['short_name'] == best_match['short_name']:
                     return {'folder_id': source['id'], 'file': source['hash'][f_index]}
 
+    @staticmethod
+    def _is_ready(torrent_info):
+        # A finished torrent can report 'cached' instead of 'completed' (e.g. when TorBox
+        # already had it), and 'uploading' before its files are on TorBox.
+        if torrent_info.get('download_state') in ('completed', 'cached'):
+            return True
+        return bool(torrent_info.get('download_finished') and torrent_info.get('download_present'))
+
     def resolve_uncached_source(self, source, runinbackground, runinforground, pack_select):
         heading = f'{control.ADDON_NAME}: Cache Resolver'
         if runinforground:
@@ -235,8 +243,8 @@ class TorBox:
             return
 
         progress = 0
-        while status not in ['completed', 'error']:
-            if runinforground and (control.progressDialog.iscanceled() or control.wait_for_abort(5)):
+        while status != 'error' and not self._is_ready(torrent_info):
+            if (runinforground and control.progressDialog.iscanceled()) or control.wait_for_abort(5):
                 break
             torrent_info = self.get_torrent_info(torrent_id)
             if not torrent_info:
@@ -253,7 +261,7 @@ class TorBox:
                           f"Download Speed: {source_utils.get_size(download_speed)}")
                 control.progressDialog.update(int(progress), f_body)
 
-        if status == 'completed':
+        if torrent_info and self._is_ready(torrent_info):
             control.ok_dialog(heading, "This file has been added to your Cloud")
             folder_details = [{'fileId': x['id'], 'path': x['name']} for x in torrent_info['files']]
             selected_file = source_utils.get_best_match('path', folder_details, source['episode_re'], pack_select)
