@@ -439,7 +439,12 @@ def get_best_match(dict_key, dictionary_list, episode, pack_select=False, filena
     if pack_select:
         files = user_select(files, dict_key)
     else:
-        files = [i for i in files if len(i['regex_matches']) > 0]
+        videos = files
+        files = [i for i in videos if len(i['regex_matches']) > 0]
+        if len(files) == 0 and len(videos) == 1:
+            # The only video must be the right one, even without an episode number in its
+            # name (e.g. all episodes of an OVA in one file)
+            return videos[0]
         if len(files) == 0:
             control.setBool('best_match', False)
             return {}
