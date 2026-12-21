@@ -887,7 +887,7 @@ class AniListBrowser(BrowserBase):
 
         response = client.post(self._BASE_URL, json_data={'query': query, 'variables': variables})
         if not response:
-            return None
+            return {} if response.status_code == 404 else None  # 404: AniList doesn't have the title
         results = response.json()
 
         if "errors" in results.keys():
@@ -982,7 +982,7 @@ class AniListBrowser(BrowserBase):
 
         response = client.post(self._BASE_URL, json_data={'query': query, 'variables': variables})
         if not response:
-            return None
+            return {} if response.status_code == 404 else None  # 404: AniList doesn't have the title
         results = response.json()
 
         if "errors" in results.keys():

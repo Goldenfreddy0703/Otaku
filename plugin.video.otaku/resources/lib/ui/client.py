@@ -25,6 +25,7 @@ import random
 import re
 import ssl
 import sys
+import threading
 import time
 import urllib.request
 import urllib.parse
@@ -196,6 +197,7 @@ def request(
 
         # Initialize response to None to avoid UnboundLocalError
         response = None
+        _http_error.code = 0
 
         _headers = {}
         if headers:
@@ -407,6 +409,7 @@ def request(
             else:
                 response = urllib.request.urlopen(req, timeout=int(timeout))
         except urllib.error.HTTPError as e:
+            _http_error.code = e.code  # kept for the Response, so callers can tell a 404 from no answer
             if error is True:
                 response = e
             server = e.info().get('Server')
@@ -677,6 +680,9 @@ def request(
 #  HTTP Verbs - Requests-Compatible API
 # ═══════════════════════════════════════════════════════════════════════════
 
+_http_error = threading.local()  # status of the last failed request in this thread (0: no HTTP answer)
+
+
 def _build_response(result, url):
     """Convert a raw request() result tuple into a Response object."""
     if result and isinstance(result, tuple) and len(result) >= 5:
@@ -699,7 +705,7 @@ def _build_response(result, url):
         )
     if result:
         return Response(content=result, status_code=200, url=url)
-    return Response(content=None, status_code=0, url=url)
+    return Response(content=None, status_code=getattr(_http_error, 'code', 0), url=url)
 
 
 def get(url, headers=None, timeout=20, verify=True, cookies=None, params=None, redirect=True):

@@ -34,7 +34,7 @@ class BrowserBase(object):
         """MAL ids in watch order from chiaki.site, [] if it has none, None if the site didn't answer."""
         response = client.get(f'https://chiaki.site/?/tools/watch_order/id/{mal_id}')
         if not response:
-            return None
+            return [] if response.status_code == 404 else None  # 404: the site doesn't have the title
         soup = BeautifulSoup(response.text, 'html.parser')
         if soup.find('tr', {'data-id': str(mal_id)}) is None:
             return []
