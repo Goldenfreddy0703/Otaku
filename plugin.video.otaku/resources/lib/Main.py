@@ -26,7 +26,7 @@ import sys
 import random
 
 from resources.lib import MetaBrowser
-from resources.lib.ui import control, database, themes, trailers, utils
+from resources.lib.ui import control, database, release_memory, themes, trailers, utils
 from resources.lib.ui.router import Route, multi_route
 from resources.lib.WatchlistIntegration import add_watchlist
 
@@ -1181,8 +1181,6 @@ def PLAY(payload, params):
     mal_id, episode = payload.rsplit("/")
     source_select = bool(params.get('source_select'))
     rescrape = bool(params.get('rescrape'))
-    last_played = control.getSetting('last_played_source')
-    last_watched = control.getSetting('last_watched_series')
     resume = params.get('resume')
     if rating := params.get('rating'):
         params['rating'] = ast.literal_eval(rating)
@@ -1237,30 +1235,25 @@ def PLAY(payload, params):
 
         # SmartPlay Enabled
         if control.getBool('general.smartplay'):
-            # Check if the same series is already being watched
-            if last_watched == mal_id:
-                # If the same series is being watched, check if the last played source is available
-                if last_played == "None" or source_select or rescrape:
-                    from resources.lib.windows.source_select import SourceSelect
-                    if control.getInt('general.dialog') in (5, 6):
-                        SourceSelect('source_select_alt.xml', control.ADDON_PATH, actionArgs=_mock_args, sources=sources, rescrape=rescrape).doModal()
-                    else:
-                        SourceSelect('source_select.xml', control.ADDON_PATH, actionArgs=_mock_args, sources=sources, rescrape=rescrape).doModal()
-                else:
-                    # If the last played source is available, resolve it directly
-                    from resources.lib.windows.resolver import Resolver
-                    if control.getInt('general.dialog') in (5, 6):
-                        Resolver('resolver_alt.xml', control.ADDON_PATH, actionArgs=_mock_args).doModal(sources, {}, False)
-                    else:
-                        Resolver('resolver.xml', control.ADDON_PATH, actionArgs=_mock_args).doModal(sources, {}, False)
-            else:
-                # If a different series is being watched, prompt for source selection and update last watched Series
-                control.setSetting('last_watched_series', mal_id)
+            remembered = release_memory.recall(mal_id)
+            available = remembered and release_memory.find(mal_id, episode, sources)
+            # The next episode in a playlist starts by itself: nobody may be there to pick a source
+            in_playlist = control.playList.size() > 1
+            if source_select or rescrape or not (available or (remembered and in_playlist)):
+                if remembered and not (source_select or rescrape):
+                    control.notify(control.ADDON_NAME, control.lang(30576))
                 from resources.lib.windows.source_select import SourceSelect
                 if control.getInt('general.dialog') in (5, 6):
                     SourceSelect('source_select_alt.xml', control.ADDON_PATH, actionArgs=_mock_args, sources=sources, rescrape=rescrape).doModal()
                 else:
                     SourceSelect('source_select.xml', control.ADDON_PATH, actionArgs=_mock_args, sources=sources, rescrape=rescrape).doModal()
+            else:
+                # Continue the show with the release it was last watched with
+                from resources.lib.windows.resolver import Resolver
+                if control.getInt('general.dialog') in (5, 6):
+                    Resolver('resolver_alt.xml', control.ADDON_PATH, actionArgs=_mock_args).doModal(sources, {}, False)
+                else:
+                    Resolver('resolver.xml', control.ADDON_PATH, actionArgs=_mock_args).doModal(sources, {}, False)
         # SmartPlay Disabled
         else:
             if control.getInt('general.playstyle.episode') == 1 or source_select or rescrape:
@@ -1707,6 +1700,7 @@ def DELETE_ANIME_DATABASE(payload, params):
     database.remove_from_database('episodes', mal_id)
     database.remove_from_database('show_data', mal_id)
     database.remove_from_database('shows_meta', mal_id)
+    release_memory.forget(mal_id)
     control.notify(control.ADDON_NAME, 'Removed from database')
     control.exit_code()
 
@@ -2041,7 +2035,6 @@ def SOLVER_INST(payload, params):
 
 @Route('clear_cache')
 def CLEAR_CACHE(payload, params):
-    control.setSetting('last_played_source', str(None))
     database.cache_clear()
 
 
@@ -2069,6 +2062,7 @@ def CLEAR_WATCH_HISTORY(payload, params):
 
     if os.path.exists(control.watch_history_json):
         os.remove(control.watch_history_json)
+    release_memory.clear()
     control.refresh()
     if not silent:
         control.notify(f'{control.ADDON_NAME}: Watch History', 'Watch History Successfully Cleared', sound=False)
