@@ -97,9 +97,17 @@ class Sources(GetSources):
         self.cloud_files = []
         self.local_files = []
 
-    @staticmethod
-    def _start_worker(fn):
-        t = threading.Thread(target=fn)
+    def _start_worker(self, fn, provider):
+        """Runs a provider's search in a thread. A search that fails still counts as done: otherwise the
+        provider stays in remainingProviders and the search window waits for the whole timeout."""
+        def run():
+            try:
+                fn()
+            except Exception as e:
+                control.log(f'{provider}: search failed: {e!r}', 'warning')
+                if provider in self.remainingProviders:
+                    self.remainingProviders.remove(provider)
+        t = threading.Thread(target=run)
         t.start()
         return t
 
@@ -138,24 +146,24 @@ class Sources(GetSources):
 
         for provider in self.torrentProviders:
             if debrid_on and wanted(provider) and control.getBool(f'provider.{provider}'):
-                self.threads.append(self._start_worker(partial(self._torrent_sources_worker, provider, *t_args)))
+                self.threads.append(self._start_worker(partial(self._torrent_sources_worker, provider, *t_args), provider))
             else:
                 self.remainingProviders.remove(provider)
 
         for hoster in self.hosterProviders:
             spec = _HOSTER_MODULES.get(hoster)
             if spec and wanted(hoster) and spec[2]():
-                self.threads.append(self._start_worker(partial(self._hoster_sources_worker, hoster, *t_args)))
+                self.threads.append(self._start_worker(partial(self._hoster_sources_worker, hoster, *t_args), hoster))
             else:
                 self.remainingProviders.remove(hoster)
 
         if common_debrids and only is None:
-            self.threads.append(self._start_worker(partial(self.user_cloud_inspection, query, mal_id, episode, season, hints)))
+            self.threads.append(self._start_worker(partial(self.user_cloud_inspection, query, mal_id, episode, season, hints), 'Cloud Inspection'))
         else:
             self.remainingProviders.remove('Cloud Inspection')
 
         if only is None and control.getBool('provider.localfiles'):
-            self.threads.append(self._start_worker(partial(self.user_local_inspection, query, mal_id, episode, season, hints)))
+            self.threads.append(self._start_worker(partial(self.user_local_inspection, query, mal_id, episode, season, hints), 'Local Inspection'))
         else:
             self.remainingProviders.remove('Local Inspection')
 
@@ -165,7 +173,7 @@ class Sources(GetSources):
                     self._embed_sources_worker,
                     pid, mod, cache_key, skip_prefix, needs_media_type,
                     mal_id, episode, media_type, rescrape,
-                )))
+                ), pid))
             else:
                 self.remainingProviders.remove(pid)
 
