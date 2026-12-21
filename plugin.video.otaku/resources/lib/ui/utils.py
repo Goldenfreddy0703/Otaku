@@ -147,7 +147,7 @@ _SEASON_TOKEN_RE = re.compile('|'.join(
 ), re.IGNORECASE)
 _PART_TOKEN_RE = re.compile(r'\b\d{1,2}(?:st|nd|rd|th)[\s._-]+(?:part|cour)\b|\b(?:part|cour)[\s._-]*\d{1,2}\b', re.IGNORECASE)
 # A trailing uppercase numeral marks a sequel ("Overlord III"); V and X are skipped as too ambiguous.
-_ROMAN_SEASONS = {'II': 2, 'III': 3, 'IV': 4, 'VI': 6, 'VII': 7, 'VIII': 8, 'IX': 9}
+ROMAN_SEASONS = {'II': 2, 'III': 3, 'IV': 4, 'VI': 6, 'VII': 7, 'VIII': 8, 'IX': 9}
 _ROMAN_SEASON_RE = re.compile(r'(?<!\bPart )(?<!\bpart )(?<=\s)(II|III|IV|VI|VII|VIII|IX)(?=\s*(?:\(.*\))?$)')
 _CONTINUATION_RE = re.compile(r'\b(?:part|cour)[\s._-]*([2-9])\b|\b([2-9])(?:nd|rd|th)[\s._-]+(?:part|cour)\b', re.IGNORECASE)
 _TITLE_STOP_WORDS = {'season', 'anime', 'series', 'movie', 'special', 'part'}
@@ -184,7 +184,7 @@ def _parse_season(titles_list, roman=True):
     for title in titles if roman else []:
         match = _ROMAN_SEASON_RE.search(title)
         if match:
-            return _ROMAN_SEASONS[match.group(1)], 'title'
+            return ROMAN_SEASONS[match.group(1)], 'title'
 
     if not any(' part ' in title.lower() or ' cour ' in title.lower() for title in titles):
         for title in titles:
