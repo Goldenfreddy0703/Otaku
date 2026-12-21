@@ -8,11 +8,12 @@ class GetSources(BaseWindow):
     def __init__(self, xml_file, xml_location, actionArgs=None):
         super().__init__(xml_file, xml_location, actionArgs=actionArgs)
 
-        control.closeBusyDialog()
+        self.silent = actionArgs.get('silent')
+        if not self.silent:  # a silent search shows no window: Kodi's busy spinner stays until something is shown
+            control.closeBusyDialog()
         self.setProperty('process_started', 'false')
         self.setProperty('progress', '0')
 
-        self.silent = actionArgs.get('silent')
         self.canceled = False
         self.return_data = []
         self.args = actionArgs

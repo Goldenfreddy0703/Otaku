@@ -836,6 +836,14 @@
 					<default>false</default>
 					<control type="toggle"/>
 				</setting>
+				<setting id="seadex.autoselect" type="boolean" label="30542" help="30543">
+					<level>0</level>
+					<default>true</default>
+					<control type="toggle"/>
+					<dependencies>
+						<dependency type="visible" setting="provider.seadex">true</dependency>
+					</dependencies>
+				</setting>
 				<setting id="provider.tsukihime" type="boolean" label="30498" help="">
 					<level>0</level>
 					<default>false</default>

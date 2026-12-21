@@ -3,15 +3,31 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 
-from resources.lib.pages import (
-    nyaa, animetosho, nekobt, torrentio, debrid_cloudfiles, easynews,
-    animepahe, anikoto, animixplay, hianime, watchnixtoons2, localfiles,
-    animeworld, seadex, tsukihime
-)
+import importlib
+
 from resources.lib.ui import control, database, source_utils
 from resources.lib.windows.get_sources_window import GetSources
 from resources.lib.windows import sort_select
 
+
+
+class _LazyModule:
+    """A provider module that is only imported when it is used: a search of some providers only (SeaDex
+    first) doesn't load the others and their libraries (BeautifulSoup alone takes about a second)."""
+    def __init__(self, name):
+        self._name = name
+        self._module = None
+
+    def __getattr__(self, attr):
+        if self._module is None:
+            self._module = importlib.import_module(f'resources.lib.pages.{self._name}')
+        return getattr(self._module, attr)
+
+
+(nyaa, animetosho, nekobt, torrentio, debrid_cloudfiles, easynews, animepahe, anikoto, animixplay, hianime,
+ watchnixtoons2, localfiles, animeworld, seadex, tsukihime) = (_LazyModule(name) for name in (
+    'nyaa', 'animetosho', 'nekobt', 'torrentio', 'debrid_cloudfiles', 'easynews', 'animepahe', 'anikoto', 'animixplay',
+    'hianime', 'watchnixtoons2', 'localfiles', 'animeworld', 'seadex', 'tsukihime'))
 
 # (python_module, database.get cache key) — provider ids = dict keys below (insertion order)
 _TORRENT_MODULES = {
@@ -48,7 +64,10 @@ def getSourcesHelper(actionArgs):
         sources_window = Sources('get_sources_alt.xml', control.ADDON_PATH, actionArgs=actionArgs)
     else:
         sources_window = Sources('get_sources.xml', control.ADDON_PATH, actionArgs=actionArgs)
-    return sources_window.doModal()
+    sources = sources_window.doModal()
+    if actionArgs.get('only') and sources_window.canceled:
+        return None  # a search of some providers only: the caller must not go on with the others
+    return sources
 
 
 class Sources(GetSources):
@@ -95,6 +114,11 @@ class Sources(GetSources):
         season = args.get('season')
         part = args.get('part')
         hints = args.get('hints')
+        # Search only these providers (SeaDex first), or all enabled ones when None
+        only = args.get('only')
+
+        def wanted(provider):
+            return only is None or provider in only
 
         self.setProperty('process_started', 'true')
 
@@ -113,30 +137,30 @@ class Sources(GetSources):
         t_args = (query, mal_id, episode, status, media_type, rescrape, season, part, hints)
 
         for provider in self.torrentProviders:
-            if debrid_on and control.getBool(f'provider.{provider}'):
+            if debrid_on and wanted(provider) and control.getBool(f'provider.{provider}'):
                 self.threads.append(self._start_worker(partial(self._torrent_sources_worker, provider, *t_args)))
             else:
                 self.remainingProviders.remove(provider)
 
         for hoster in self.hosterProviders:
             spec = _HOSTER_MODULES.get(hoster)
-            if spec and spec[2]():
+            if spec and wanted(hoster) and spec[2]():
                 self.threads.append(self._start_worker(partial(self._hoster_sources_worker, hoster, *t_args)))
             else:
                 self.remainingProviders.remove(hoster)
 
-        if common_debrids:
+        if common_debrids and only is None:
             self.threads.append(self._start_worker(partial(self.user_cloud_inspection, query, mal_id, episode, season, hints)))
         else:
             self.remainingProviders.remove('Cloud Inspection')
 
-        if control.getBool('provider.localfiles'):
+        if only is None and control.getBool('provider.localfiles'):
             self.threads.append(self._start_worker(partial(self.user_local_inspection, query, mal_id, episode, season, hints)))
         else:
             self.remainingProviders.remove('Local Inspection')
 
         for pid, mod, cache_key, skip_prefix, needs_media_type in _EMBED_MODULES:
-            if control.getBool(f'provider.{pid}'):
+            if wanted(pid) and control.getBool(f'provider.{pid}'):
                 self.threads.append(self._start_worker(partial(
                     self._embed_sources_worker,
                     pid, mod, cache_key, skip_prefix, needs_media_type,
@@ -159,7 +183,7 @@ class Sources(GetSources):
                     control.colorstr(self.torrents_qual_len[3] + self.hosters_qual_len[3] + self.embeds_qual_len[3]),
                     control.colorstr(self.torrents_qual_len[4] + self.hosters_qual_len[4] + self.embeds_qual_len[4])
                 ))
-            control.sleep(500)
+            control.sleep(100)  # leave as soon as the last provider is done
 
             if (
                 self.canceled

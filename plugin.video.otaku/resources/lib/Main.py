@@ -29,6 +29,7 @@ from resources.lib import MetaBrowser
 from resources.lib.ui import control, database, release_memory, themes, trailers, utils
 from resources.lib.ui.router import Route, multi_route
 from resources.lib.WatchlistIntegration import add_watchlist
+from resources.lib.windows import seadex_select
 
 BROWSER = MetaBrowser.BROWSER
 plugin_url = control.get_plugin_url(sys.argv[0])
@@ -1181,6 +1182,7 @@ def PLAY(payload, params):
     mal_id, episode = payload.rsplit("/")
     source_select = bool(params.get('source_select'))
     rescrape = bool(params.get('rescrape'))
+    show_all_sources = bool(params.get('show_all_sources'))
     resume = params.get('resume')
     if rating := params.get('rating'):
         params['rating'] = ast.literal_eval(rating)
@@ -1229,10 +1231,12 @@ def PLAY(payload, params):
         elif context == 1:
             resume = None
 
+    _mock_args = {"mal_id": mal_id, "episode": episode, 'play': True, 'resume': resume, 'context': rescrape or source_select, 'params': params}
+    if not (source_select or rescrape or show_all_sources) and seadex_select.play_first(mal_id, episode, 'show', _mock_args):
+        return control.exit_code()
+
     sources = MetaBrowser.get_sources(mal_id, episode, 'show', rescrape, source_select)
     if sources:
-        _mock_args = {"mal_id": mal_id, "episode": episode, 'play': True, 'resume': resume, 'context': rescrape or source_select, 'params': params}
-
         # SmartPlay Enabled
         if control.getBool('general.smartplay'):
             remembered = release_memory.recall(mal_id)
@@ -1278,6 +1282,7 @@ def PLAY_MOVIE(payload, params):
     mal_id, eps_watched = payload.rsplit("/")
     source_select = bool(params.get('source_select'))
     rescrape = bool(params.get('rescrape'))
+    show_all_sources = bool(params.get('show_all_sources'))
     resume = params.get('resume')
     params['path'] = f"{control.addon_url(f'play_movie/{payload}')}"
 
@@ -1307,9 +1312,12 @@ def PLAY_MOVIE(payload, params):
         elif context == 1:
             resume = None
 
+    _mock_args = {'mal_id': mal_id, 'play': True, 'resume': resume, 'context': rescrape or source_select, 'params': params}
+    if not (source_select or rescrape or show_all_sources) and seadex_select.play_first(mal_id, 1, 'movie', _mock_args):
+        return control.exit_code()
+
     sources = MetaBrowser.get_sources(mal_id, 1, 'movie', rescrape, source_select)
     if sources:
-        _mock_args = {'mal_id': mal_id, 'play': True, 'resume': resume, 'context': rescrape or source_select, 'params': params}
         if control.getInt('general.playstyle.movie') == 1 or source_select or rescrape:
             from resources.lib.windows.source_select import SourceSelect
             if control.getInt('general.dialog') in (5, 6):
@@ -1367,7 +1375,7 @@ def TMDB_HELPER(payload, params):
         control.setBool('general.smartplay', False)
 
     # Parms cleanup
-    parms = {}
+    parms = {'show_all_sources': source_select}
 
     # Now all parameters are available: item_type, tmdb_id, title_url, season_number, episode_number, source_select
     control.log("Item Type: " + str(item_type))
