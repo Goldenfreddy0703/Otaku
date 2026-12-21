@@ -424,6 +424,10 @@ def get_fuzzy_match(query, filenames):
     return []
 
 
+# Set by the resolver: whether the user picked the source being resolved (Source Select), not autoplay
+user_picked = False
+
+
 def get_best_match(dict_key, dictionary_list, episode, pack_select=False, filename=None):
     control.setBool('best_match', True)
     regex = get_cache_check_reg(episode)
@@ -441,9 +445,10 @@ def get_best_match(dict_key, dictionary_list, episode, pack_select=False, filena
     else:
         videos = files
         files = [i for i in videos if len(i['regex_matches']) > 0]
-        if len(files) == 0 and len(videos) == 1:
-            # The only video must be the right one, even without an episode number in its
-            # name (e.g. all episodes of an OVA in one file)
+        if len(files) == 0 and len(videos) == 1 and user_picked:
+            # A source the user picked with a single video: that video must be the one they want, even
+            # without an episode number in its name (e.g. all episodes of an OVA in one file). Not for
+            # autoplay, where such a file can be something else (a compilation movie in the cloud).
             return videos[0]
         if len(files) == 0:
             control.setBool('best_match', False)
