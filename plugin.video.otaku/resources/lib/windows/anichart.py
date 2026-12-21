@@ -140,13 +140,13 @@ class Anichart(BaseWindow):
 
             choice = context_menu_options[context]
             if choice == "Find Recommendations":
-                control.draw_items(BROWSER.get_recommendations(anime, page), 'tvshows')
+                Main.draw_related_titles(BROWSER.get_recommendations(anime, page))
                 self.close()
             elif choice == "Find Relations":
-                control.draw_items(BROWSER.get_relations(anime), 'tvshows')
+                Main.draw_related_titles(BROWSER.get_relations(anime))
                 self.close()
             elif choice == "Get Watch Order":
-                control.draw_items(BROWSER.get_watch_order(anime), 'tvshows')
+                Main.draw_related_titles(BROWSER.get_watch_order(anime))
                 self.close()
             elif choice == "View Reviews":
                 Main.draw_anime_reviews_listing(anime, page, 'animes', '0')

@@ -2100,3 +2100,11 @@ msgstr ""
 msgctxt "#30540"
 msgid "Select Poster"
 msgstr ""
+
+msgctxt "#30556"
+msgid "Nothing found for this title."
+msgstr ""
+
+msgctxt "#30557"
+msgid "The list couldn't be loaded. Please try again later."
+msgstr ""

@@ -88,7 +88,19 @@ def get_anime_init(mal_id):
             data = kitsu.KitsuAPI().get_episodes(mal_id, show_meta)
         if not data:
             data = []
+    _fill_backgrounds(data, show_meta)
     return data, 'episodes'
+
+
+def _fill_backgrounds(episodes, show_meta):
+    """Give episodes without a background the show's. Stored episodes keep the artwork from when they
+    were first fetched, which can be before a background was found for the show."""
+    missing = [ep for ep in episodes or [] if ep and not ep['image'].get('fanart')]
+    if not missing:
+        return
+    art = control.safe_call(pickle.loads, show_meta['art'], default={}) or {}
+    for episode in missing:
+        episode['image']['fanart'] = art.get('fanart')
 
 
 def get_sources(mal_id, episode, media_type, rescrape=False, source_select=False, silent=False):

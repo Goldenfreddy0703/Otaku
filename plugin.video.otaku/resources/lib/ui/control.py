@@ -694,6 +694,10 @@ def xbmc_add_dir(name, url, art, info, draw_cm, bulk_add, isfolder, isplayable, 
     # If clearlogo is already a string (pre-selected), use it directly
     # No need for random.choice() since get_meta.py pre-selects it
     _apply_poster_selection(art, info, isplayable, bulk_prefs)
+    # Some Fanart.tv file names contain spaces, which Kodi can't load unescaped
+    for key, value in art.items():
+        if isinstance(value, str) and value.startswith('http') and ' ' in value:
+            art[key] = value.replace(' ', '%20')
     if isplayable:
         art['tvshow.poster'] = art.pop('poster')
         liz.setProperties({'Video': 'true', 'IsPlayable': 'true'})

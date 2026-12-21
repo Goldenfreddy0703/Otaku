@@ -333,6 +333,7 @@ class Resolver(BaseWindow):
 
     def resolve_source(self, api, source):
         """Improved resolve_source with better error handling for Premiumize"""
+        source_utils.user_picked = self.source_select
         try:
             api = api()
             hash_ = source['hash']
@@ -357,6 +358,8 @@ class Resolver(BaseWindow):
         except Exception as e:
             control.log(f"Error resolving source with {source.get('debrid_provider', 'Unknown')}: {str(e)}", 'error')
             return None
+        finally:
+            source_utils.user_picked = False
 
     @staticmethod
     def prefetch_play_link(link):
