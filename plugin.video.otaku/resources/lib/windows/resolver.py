@@ -84,7 +84,7 @@ class Resolver(BaseWindow):
     def _remember_release(self):
         """Remember what the user picked. Automatic picks only count while nothing is remembered."""
         if self.is_episode and (self.source_select or not release_memory.recall(self.mal_id)):
-            release_memory.remember(self.mal_id, self.episode, self.return_data['source'])
+            release_memory.remember(self.mal_id, self.episode, self.return_data['source'], picked=self.source_select)
 
     def resolve(self, sources):
         """Optimized resolve with reduced property updates"""

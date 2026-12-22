@@ -37,7 +37,8 @@ def recall(mal_id):
     return _load().get(str(mal_id))
 
 
-def remember(mal_id, episode, source):
+def remember(mal_id, episode, source, picked=True):
+    """*picked*: the user chose this release (Source Select, the SeaDex list); False for an automatic play."""
     shows = _load()
     shows.pop(str(mal_id), None)  # the newest pick goes last, the oldest is dropped first
     shows[str(mal_id)] = {
@@ -48,6 +49,7 @@ def remember(mal_id, episode, source):
         'quality': source.get('quality'),
         'provider': source.get('provider'),
         'single': 'BATCH' not in source.get('info', ()) and _single(str(source['release_title']), episode),
+        'picked': bool(picked),
     }
     _save(dict(list(shows.items())[-_MAX_SHOWS:]))
 

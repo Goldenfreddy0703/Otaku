@@ -59,6 +59,13 @@ _EMBED_MODULES = (
 )
 
 
+# A search of some providers only (SeaDex first) is followed by the full search: it waits a few seconds
+# at most. Providers that didn't answer it are left out of the full search right after it in the same
+# play, instead of waiting for them a second time.
+_ONLY_TIMEOUT = 8
+_unanswered = set()
+
+
 def getSourcesHelper(actionArgs):
     if control.getInt('general.dialog') in (5, 6):
         sources_window = Sources('get_sources_alt.xml', control.ADDON_PATH, actionArgs=actionArgs)
@@ -124,9 +131,15 @@ class Sources(GetSources):
         hints = args.get('hints')
         # Search only these providers (SeaDex first), or all enabled ones when None
         only = args.get('only')
+        skip = set()
+        if only is None:
+            skip = set(_unanswered)
+            _unanswered.clear()
+            if skip:
+                control.log(f'Not searched again, did not answer just now: {", ".join(sorted(skip))}', 'warning')
 
         def wanted(provider):
-            return only is None or provider in only
+            return (only is None or provider in only) and provider not in skip
 
         self.setProperty('process_started', 'true')
 
@@ -178,6 +191,8 @@ class Sources(GetSources):
                 self.remainingProviders.remove(pid)
 
         timeout = 60 if rescrape else control.getInt('general.timeout')
+        if only:
+            timeout = min(timeout, _ONLY_TIMEOUT)
         start_time = time.perf_counter()
         runtime = 0
 
@@ -203,6 +218,10 @@ class Sources(GetSources):
 
             runtime = time.perf_counter() - start_time
             self.progress = runtime / timeout * 100
+
+        if only and self.remainingProviders and not self.canceled:
+            control.log(f'No answer in {timeout} s: {", ".join(self.remainingProviders)}', 'warning')
+            _unanswered.update(self.remainingProviders)
 
         if len(self.torrentSources) + len(self.hosterSources) + len(self.embedSources) + len(self.cloud_files) + len(self.local_files) == 0:
             self.return_data = []
