@@ -24,7 +24,8 @@ class BaseWindow(xbmcgui.WindowXMLDialog):
     def __init__(self, xml_file, location, actionArgs=None):
         super().__init__(xml_file, location)
 
-        control.closeBusyDialog()
+        if not self.keeps_busy_dialog(actionArgs):
+            control.closeBusyDialog()
 
         # Early exit for skip_intro to avoid unnecessary processing
         if actionArgs is None or actionArgs.get('item_type') == 'skip_intro':
@@ -51,6 +52,11 @@ class BaseWindow(xbmcgui.WindowXMLDialog):
 
         # Set properties efficiently
         self._set_window_properties()
+
+    @staticmethod
+    def keeps_busy_dialog(actionArgs):
+        """True for a window that shows nothing, so Kodi's busy spinner should stay up while it works."""
+        return False
 
     def _set_window_properties(self):
         """Set window properties in a single method to reduce overhead"""

@@ -35,7 +35,7 @@ _TORRENT_MODULES = {
     'animetosho': (animetosho, 'animetosho'),
     'nekobt': (nekobt, 'nekobt'),
     'torrentio': (torrentio, 'torrentio'),
-    'seadex': (seadex, 'seadex.notes'),  # new key: lists cached before the SeaDex notes and tags were kept are not reused
+    'seadex': (seadex, 'seadex.v3'),  # raise the version when SeaDex's sources change, so older cached lists aren't reused
     'tsukihime': (tsukihime, 'tsukihime'),
 }
 

@@ -14,6 +14,7 @@ from resources.lib.ui import control, source_utils
 from resources.lib.windows.base_window import BaseWindow
 
 _GROUP = re.compile(r'^\s*\[([^\]]+)\]')
+_RESOLUTION = re.compile(r'4k|2160|216o|1080|1o80|108o|1o8o|720|72o|480', re.IGNORECASE)  # what getQuality recognises, and 480
 _SHOWN = {'SEADEX', 'BEST', 'BATCH', 'DUAL-AUDIO'}  # shown as badges, or true for every SeaDex release
 
 # What SeaDex's tags mean, in releases.moe's words (ThaUnknown/releases-moe, MIT licence)
@@ -41,7 +42,9 @@ def pick(mal_id, releases):
 def _info(source):
     """Size, resolution and the other release info: '38.25 GB · 1080p · HEVC'."""
     tags = ' '.join(i for i in source['info'] if i not in _SHOWN)
-    return '  ·  '.join(filter(None, (source.get('size'), source_utils.res[source['quality']], tags)))
+    # Without a resolution in its name a release counts as 480p; that guess isn't shown
+    resolution = source_utils.res[source['quality']] if _RESOLUTION.search(str(source['release_title'])) else ''
+    return '  ·  '.join(filter(None, (source.get('size'), resolution, tags)))
 
 
 def _short_size(size):

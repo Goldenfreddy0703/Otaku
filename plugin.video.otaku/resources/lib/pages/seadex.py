@@ -148,12 +148,20 @@ class Sources(BrowserBase):
                 return True
         return False
 
-    def _to_list(self, torrents):
+    @classmethod
+    def _movie_file(cls, torrent):
+        """The movie's file name: the largest video in the release (extras are smaller)."""
+        videos = cls._video_files(torrent)
+        return max(videos, key=lambda f: f[1])[0].rsplit('/', 1)[-1] if videos else ''
+
+    def _to_list(self, torrents, is_movie=False):
         list_ = []
         for tr in torrents:
             byte_size = sum(length for _, length in tr['files'])
             name = self._release_name(tr)
             list_.append({
+                # A movie's file has no episode number to find it by, so the debrid is told its name
+                'filename': self._movie_file(tr) if is_movie else '',
                 'name': name,
                 'magnet': f"magnet:?xt=urn:btih:{tr['hash']}&dn={quote(name)}" + ''.join(f'&tr={quote(t, safe="")}' for t in self._TRACKERS),
                 'hash': tr['hash'],
@@ -203,7 +211,7 @@ class Sources(BrowserBase):
                 return empty
 
         # Release names carry no episode number, so the title filter would reject batches; the file check above is the filter
-        list_ = {i['hash']: i for i in self._to_list(torrents)}.values()
+        list_ = {i['hash']: i for i in self._to_list(torrents, is_movie)}.values()
         cache_list, uncached_list = Debrid().torrentCacheCheck(
             list(list_), mal_id=mal_id, episode=episode_zfill, media_type='movie' if is_movie else 'episode')
         cache_list = sorted(cache_list, key=lambda k: not k.get('best'))
@@ -241,6 +249,8 @@ class Sources(BrowserBase):
             'seeders': res['seeders'],
             'seadex': res.get('seadex') or {},
         }
+        if res.get('filename'):
+            source['filename'] = res['filename']
 
         if not cached:
             source['magnet'] = res['magnet']
