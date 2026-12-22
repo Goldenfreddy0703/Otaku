@@ -1,0 +1,528 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SeaDex release list (made by gen_seadex_xml.py). -->
+<window type="dialog">
+    <defaultcontrol always="true">1000</defaultcontrol>
+    <controls>
+        <control type="image">
+            <width>1920</width>
+            <height>1080</height>
+            <texture background="true">$INFO[Window().Property(item.art.fanart)]</texture>
+        </control>
+        <control type="image">
+            <width>1920</width>
+            <height>1080</height>
+            <texture>white.png</texture>
+            <colordiffuse>C8000000</colordiffuse>
+        </control>
+        <control type="group">
+            <left>100</left>
+            <top>40</top>
+            <control type="image">
+                <left>-2</left>
+                <top>-2</top>
+                <width>1724</width>
+                <height>1004</height>
+                <texture>white.png</texture>
+                <colordiffuse>FF0E2C5C</colordiffuse>
+            </control>
+            <control type="image">
+                <top>78</top>
+                <width>1720</width>
+                <height>922</height>
+                <texture>seadex/body.png</texture>
+            </control>
+            <control type="image">
+                <width>1720</width>
+                <height>78</height>
+                <texture>seadex/header.png</texture>
+            </control>
+            <control type="label">
+                <left>30</left>
+                <width>1200</width>
+                <height>78</height>
+                <font>font45</font>
+                <aligny>center</aligny>
+                <textcolor>FFFFFFFF</textcolor>
+                <shadowcolor>40000000</shadowcolor>
+                <label>[B]$INFO[Window().Property(item.info.title)][/B]</label>
+            </control>
+            <control type="label">
+                <left>1240</left>
+                <width>450</width>
+                <height>78</height>
+                <font>font13</font>
+                <align>right</align>
+                <aligny>center</aligny>
+                <textcolor>F0FFFFFF</textcolor>
+                <label>$INFO[Window().Property(seadex.heading)]</label>
+            </control>
+            <control type="image">
+                <left>560</left>
+                <top>78</top>
+                <width>3</width>
+                <height>922</height>
+                <texture>white.png</texture>
+                <colordiffuse>FF15427F</colordiffuse>
+            </control>
+
+            <control type="image">
+                <left>70</left>
+                <top>102</top>
+                <width>420</width>
+                <height>570</height>
+                <aspectratio aligny="top">keep</aspectratio>
+                <texture background="true">$INFO[Window().Property(item.art.poster)]</texture>
+            </control>
+            <control type="list" id="1000">
+                <left>20</left>
+                <top>690</top>
+                <width>520</width>
+                <height>310</height>
+                <orientation>vertical</orientation>
+                <scrolltime tween="quadratic">150</scrolltime>
+                <itemlayout height="62" width="520">
+                    <control type="group">
+                        <visible>String.IsEmpty(ListItem.Property(all))</visible>
+                        <control type="label">
+                            <left>20</left>
+                            <width>214</width>
+                            <height>62</height>
+                            <font>font14</font>
+                            <aligny>center</aligny>
+                            <textcolor>FFFFFFFF</textcolor>
+                            <scroll>false</scroll>
+                            <label>$INFO[ListItem.Property(group)]</label>
+                        </control>
+                    <control type="group">
+                        <left>242</left>
+                        <top>14</top>
+                        <visible>String.IsEqual(ListItem.Property(best),true)</visible>
+                        <control type="image">
+                            <width>62</width>
+                            <height>34</height>
+                            <texture border="8">seadex/badge.png</texture>
+                            <colordiffuse>FFDCFCE7</colordiffuse>
+                        </control>
+                        <control type="label">
+                            <width>62</width>
+                            <height>34</height>
+                            <font>font10</font>
+                            <align>center</align>
+                            <aligny>center</aligny>
+                            <textcolor>FF166534</textcolor>
+                            <label>[B]Best[/B]</label>
+                        </control>
+                    </control>
+                    <control type="group">
+                        <left>242</left>
+                        <top>14</top>
+                        <visible>String.IsEqual(ListItem.Property(best),false)</visible>
+                        <control type="image">
+                            <width>62</width>
+                            <height>34</height>
+                            <texture border="8">seadex/badge.png</texture>
+                            <colordiffuse>FFFEE2E2</colordiffuse>
+                        </control>
+                        <control type="label">
+                            <width>62</width>
+                            <height>34</height>
+                            <font>font10</font>
+                            <align>center</align>
+                            <aligny>center</aligny>
+                            <textcolor>FF991B1B</textcolor>
+                            <label>[B]Alt[/B]</label>
+                        </control>
+                    </control>
+                    <control type="group">
+                        <left>312</left>
+                        <top>14</top>
+                        <visible>String.IsEqual(ListItem.Property(dual),true)</visible>
+                        <control type="image">
+                            <width>66</width>
+                            <height>34</height>
+                            <texture border="8">seadex/badge.png</texture>
+                            <colordiffuse>FFDBEAFE</colordiffuse>
+                        </control>
+                        <control type="label">
+                            <width>66</width>
+                            <height>34</height>
+                            <font>font10</font>
+                            <align>center</align>
+                            <aligny>center</aligny>
+                            <textcolor>FF1E40AF</textcolor>
+                            <label>[B]Dual[/B]</label>
+                        </control>
+                    </control>
+                        <control type="label">
+                            <left>384</left>
+                            <width>122</width>
+                            <height>62</height>
+                            <font>font12</font>
+                            <align>right</align>
+                            <aligny>center</aligny>
+                            <textcolor>E6FFFFFF</textcolor>
+                            <label>$INFO[ListItem.Property(size_short)]</label>
+                        </control>
+                    </control>
+                    <control type="group">
+                        <visible>!String.IsEmpty(ListItem.Property(all))</visible>
+                        <control type="label">
+                            <left>20</left>
+                            <width>440</width>
+                            <height>62</height>
+                            <font>font14</font>
+                            <aligny>center</aligny>
+                            <textcolor>FFFFFFFF</textcolor>
+                            <label>$INFO[ListItem.Label]</label>
+                        </control>
+                        <control type="label">
+                            <left>460</left>
+                            <width>40</width>
+                            <height>62</height>
+                            <font>font14</font>
+                            <align>right</align>
+                            <aligny>center</aligny>
+                            <textcolor>FFFFFFFF</textcolor>
+                            <label>[B]›[/B]</label>
+                        </control>
+                    </control>
+                </itemlayout>
+                <focusedlayout height="62" width="520">
+                    <control type="image">
+                        <width>520</width>
+                        <height>62</height>
+                        <texture>seadex/highlight.png</texture>
+                    </control>
+                    <control type="group">
+                        <visible>String.IsEmpty(ListItem.Property(all))</visible>
+                        <control type="label">
+                            <left>20</left>
+                            <width>214</width>
+                            <height>62</height>
+                            <font>font14</font>
+                            <aligny>center</aligny>
+                            <textcolor>FFFFFFFF</textcolor>
+                            <scroll>true</scroll>
+                            <label>$INFO[ListItem.Property(group)]</label>
+                        </control>
+                    <control type="group">
+                        <left>242</left>
+                        <top>14</top>
+                        <visible>String.IsEqual(ListItem.Property(best),true)</visible>
+                        <control type="image">
+                            <width>62</width>
+                            <height>34</height>
+                            <texture border="8">seadex/badge.png</texture>
+                            <colordiffuse>FFDCFCE7</colordiffuse>
+                        </control>
+                        <control type="label">
+                            <width>62</width>
+                            <height>34</height>
+                            <font>font10</font>
+                            <align>center</align>
+                            <aligny>center</aligny>
+                            <textcolor>FF166534</textcolor>
+                            <label>[B]Best[/B]</label>
+                        </control>
+                    </control>
+                    <control type="group">
+                        <left>242</left>
+                        <top>14</top>
+                        <visible>String.IsEqual(ListItem.Property(best),false)</visible>
+                        <control type="image">
+                            <width>62</width>
+                            <height>34</height>
+                            <texture border="8">seadex/badge.png</texture>
+                            <colordiffuse>FFFEE2E2</colordiffuse>
+                        </control>
+                        <control type="label">
+                            <width>62</width>
+                            <height>34</height>
+                            <font>font10</font>
+                            <align>center</align>
+                            <aligny>center</aligny>
+                            <textcolor>FF991B1B</textcolor>
+                            <label>[B]Alt[/B]</label>
+                        </control>
+                    </control>
+                    <control type="group">
+                        <left>312</left>
+                        <top>14</top>
+                        <visible>String.IsEqual(ListItem.Property(dual),true)</visible>
+                        <control type="image">
+                            <width>66</width>
+                            <height>34</height>
+                            <texture border="8">seadex/badge.png</texture>
+                            <colordiffuse>FFDBEAFE</colordiffuse>
+                        </control>
+                        <control type="label">
+                            <width>66</width>
+                            <height>34</height>
+                            <font>font10</font>
+                            <align>center</align>
+                            <aligny>center</aligny>
+                            <textcolor>FF1E40AF</textcolor>
+                            <label>[B]Dual[/B]</label>
+                        </control>
+                    </control>
+                        <control type="label">
+                            <left>384</left>
+                            <width>122</width>
+                            <height>62</height>
+                            <font>font12</font>
+                            <align>right</align>
+                            <aligny>center</aligny>
+                            <textcolor>E6FFFFFF</textcolor>
+                            <label>$INFO[ListItem.Property(size_short)]</label>
+                        </control>
+                    </control>
+                    <control type="group">
+                        <visible>!String.IsEmpty(ListItem.Property(all))</visible>
+                        <control type="label">
+                            <left>20</left>
+                            <width>440</width>
+                            <height>62</height>
+                            <font>font14</font>
+                            <aligny>center</aligny>
+                            <textcolor>FFFFFFFF</textcolor>
+                            <label>$INFO[ListItem.Label]</label>
+                        </control>
+                        <control type="label">
+                            <left>460</left>
+                            <width>40</width>
+                            <height>62</height>
+                            <font>font14</font>
+                            <align>right</align>
+                            <aligny>center</aligny>
+                            <textcolor>FFFFFFFF</textcolor>
+                            <label>[B]›[/B]</label>
+                        </control>
+                    </control>
+                </focusedlayout>
+            </control>
+
+            <control type="textbox">
+                <left>620</left>
+                <top>100</top>
+                <width>1060</width>
+                <height>236</height>
+                <font>font14</font>
+                <textcolor>FFFFFFFF</textcolor>
+                <autoscroll delay="7000" time="3000" repeat="9000">true</autoscroll>
+                <label>$INFO[Window().Property(seadex.notes)]</label>
+            </control>
+
+            <control type="group">
+                <visible>String.IsEmpty(Container(1000).ListItem.Property(all))</visible>
+                <control type="grouplist">
+                    <left>620</left>
+                    <top>356</top>
+                    <width>1060</width>
+                    <height>40</height>
+                    <orientation>horizontal</orientation>
+                    <itemgap>12</itemgap>
+                    <usecontrolcoords>false</usecontrolcoords>
+                    <control type="label">
+                        <width>auto</width>
+                        <height>36</height>
+                        <font>font14</font>
+                        <aligny>center</aligny>
+                        <textcolor>FFFFFFFF</textcolor>
+                        <label>$INFO[Container(1000).ListItem.Property(info)]</label>
+                    </control>
+                <control type="button">
+                    <width>auto</width>
+                    <height>36</height>
+                    <enable>false</enable>
+                    <visible>String.IsEqual(Container(1000).ListItem.Property(best),true)</visible>
+                    <font>font10</font>
+                    <textoffsetx>12</textoffsetx>
+                    <aligny>center</aligny>
+                    <disabledcolor>FF166534</disabledcolor>
+                    <texturenofocus border="8" colordiffuse="FFDCFCE7">seadex/badge.png</texturenofocus>
+                    <texturefocus border="8" colordiffuse="FFDCFCE7">seadex/badge.png</texturefocus>
+                    <label>[B]Best[/B]</label>
+                </control>
+                <control type="button">
+                    <width>auto</width>
+                    <height>36</height>
+                    <enable>false</enable>
+                    <visible>String.IsEqual(Container(1000).ListItem.Property(best),false)</visible>
+                    <font>font10</font>
+                    <textoffsetx>12</textoffsetx>
+                    <aligny>center</aligny>
+                    <disabledcolor>FF991B1B</disabledcolor>
+                    <texturenofocus border="8" colordiffuse="FFFEE2E2">seadex/badge.png</texturenofocus>
+                    <texturefocus border="8" colordiffuse="FFFEE2E2">seadex/badge.png</texturefocus>
+                    <label>[B]Alt[/B]</label>
+                </control>
+                <control type="button">
+                    <width>auto</width>
+                    <height>36</height>
+                    <enable>false</enable>
+                    <visible>String.IsEqual(Container(1000).ListItem.Property(dual),true)</visible>
+                    <font>font10</font>
+                    <textoffsetx>12</textoffsetx>
+                    <aligny>center</aligny>
+                    <disabledcolor>FF1E40AF</disabledcolor>
+                    <texturenofocus border="8" colordiffuse="FFDBEAFE">seadex/badge.png</texturenofocus>
+                    <texturefocus border="8" colordiffuse="FFDBEAFE">seadex/badge.png</texturefocus>
+                    <label>[B]DualAudio[/B]</label>
+                </control>
+                <control type="button">
+                    <width>auto</width>
+                    <height>36</height>
+                    <enable>false</enable>
+                    <visible>!String.IsEmpty(Container(1000).ListItem.Property(tag1))</visible>
+                    <font>font10</font>
+                    <textoffsetx>12</textoffsetx>
+                    <aligny>center</aligny>
+                    <disabledcolor>FF6B21A8</disabledcolor>
+                    <texturenofocus border="8" colordiffuse="FFF3E8FF">seadex/badge.png</texturenofocus>
+                    <texturefocus border="8" colordiffuse="FFF3E8FF">seadex/badge.png</texturefocus>
+                    <label>[B]$INFO[Container(1000).ListItem.Property(tag1)][/B]</label>
+                </control>
+                <control type="button">
+                    <width>auto</width>
+                    <height>36</height>
+                    <enable>false</enable>
+                    <visible>!String.IsEmpty(Container(1000).ListItem.Property(tag2))</visible>
+                    <font>font10</font>
+                    <textoffsetx>12</textoffsetx>
+                    <aligny>center</aligny>
+                    <disabledcolor>FF6B21A8</disabledcolor>
+                    <texturenofocus border="8" colordiffuse="FFF3E8FF">seadex/badge.png</texturenofocus>
+                    <texturefocus border="8" colordiffuse="FFF3E8FF">seadex/badge.png</texturefocus>
+                    <label>[B]$INFO[Container(1000).ListItem.Property(tag2)][/B]</label>
+                </control>
+                <control type="button">
+                    <width>auto</width>
+                    <height>36</height>
+                    <enable>false</enable>
+                    <visible>!String.IsEmpty(Container(1000).ListItem.Property(tag3))</visible>
+                    <font>font10</font>
+                    <textoffsetx>12</textoffsetx>
+                    <aligny>center</aligny>
+                    <disabledcolor>FF6B21A8</disabledcolor>
+                    <texturenofocus border="8" colordiffuse="FFF3E8FF">seadex/badge.png</texturenofocus>
+                    <texturefocus border="8" colordiffuse="FFF3E8FF">seadex/badge.png</texturefocus>
+                    <label>[B]$INFO[Container(1000).ListItem.Property(tag3)][/B]</label>
+                </control>
+                </control>
+                <control type="grouplist">
+                    <top>446</top>
+                    <width>1720</width>
+                    <height>470</height>
+                    <orientation>vertical</orientation>
+                    <itemgap>0</itemgap>
+            <control type="group">
+                <width>1060</width>
+                <height>90</height>
+                <control type="label">
+                    <left>620</left>
+                    <width>210</width>
+                    <height>44</height>
+                    <font>font14</font>
+                    <textcolor>FFFFFFFF</textcolor>
+                    <label>[B]$INFO[Window().Property(seadex.l_group)][/B]</label>
+                </control>
+                <control type="label">
+                    <left>840</left>
+                    <top>0</top>
+                    <width>840</width>
+                    <height>44</height>
+                    <font>font14</font>
+                    <textcolor>F2FFFFFF</textcolor>
+                    <label>$INFO[Container(1000).ListItem.Property(group)]</label>
+                </control>
+            </control>
+            <control type="group">
+                <width>1060</width>
+                <height>114</height>
+                <control type="label">
+                    <left>620</left>
+                    <width>210</width>
+                    <height>44</height>
+                    <font>font14</font>
+                    <textcolor>FFFFFFFF</textcolor>
+                    <label>[B]$INFO[Window().Property(seadex.l_release)][/B]</label>
+                </control>
+                <control type="textbox">
+                    <left>840</left>
+                    <top>4</top>
+                    <width>840</width>
+                    <height>84</height>
+                    <font>font13</font>
+                    <textcolor>F2FFFFFF</textcolor>
+                    <autoscroll delay="5000" time="3000" repeat="8000">true</autoscroll>
+                    <label>$INFO[Container(1000).ListItem.Property(release)]</label>
+                </control>
+            </control>
+            <control type="group">
+                <width>1060</width>
+                <height>194</height>
+                <visible>!String.IsEmpty(Container(1000).ListItem.Property(taginfo))</visible>
+                <control type="label">
+                    <left>620</left>
+                    <width>210</width>
+                    <height>44</height>
+                    <font>font14</font>
+                    <textcolor>FFFFFFFF</textcolor>
+                    <label>[B]$INFO[Window().Property(seadex.l_tags)][/B]</label>
+                </control>
+                <control type="textbox">
+                    <left>840</left>
+                    <top>4</top>
+                    <width>840</width>
+                    <height>164</height>
+                    <font>font13</font>
+                    <textcolor>F2FFFFFF</textcolor>
+                    <autoscroll delay="5000" time="3000" repeat="8000">true</autoscroll>
+                    <label>$INFO[Container(1000).ListItem.Property(taginfo)]</label>
+                </control>
+            </control>
+            <control type="group">
+                <width>1060</width>
+                <height>90</height>
+                <control type="label">
+                    <left>620</left>
+                    <width>210</width>
+                    <height>44</height>
+                    <font>font14</font>
+                    <textcolor>FFFFFFFF</textcolor>
+                    <label>[B]$INFO[Window().Property(seadex.l_status)][/B]</label>
+                </control>
+                <control type="label">
+                    <left>840</left>
+                    <top>0</top>
+                    <width>840</width>
+                    <height>44</height>
+                    <font>font14</font>
+                    <textcolor>F2FFFFFF</textcolor>
+                    <label>$INFO[Container(1000).ListItem.Property(status)]</label>
+                </control>
+            </control>
+                </control>
+            </control>
+            <control type="textbox">
+                <left>620</left>
+                <top>440</top>
+                <width>1060</width>
+                <height>200</height>
+                <font>font14</font>
+                <textcolor>F2FFFFFF</textcolor>
+                <visible>!String.IsEmpty(Container(1000).ListItem.Property(all))</visible>
+                <label>$INFO[Window().Property(seadex.all_text)]</label>
+            </control>
+            <control type="label">
+                <left>620</left>
+                <top>930</top>
+                <width>1060</width>
+                <height>44</height>
+                <font>font13</font>
+                <textcolor>D8FFFFFF</textcolor>
+                <label>$INFO[Window().Property(seadex.footer)]</label>
+            </control>
+        </control>
+    </controls>
+</window>

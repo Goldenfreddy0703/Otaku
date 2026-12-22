@@ -82,6 +82,8 @@ class Sources(BrowserBase):
                     'tracker': tr.get('tracker') or '',
                     'best': bool(tr.get('isBest')),
                     'dual': bool(tr.get('dualAudio')),
+                    'tags': [str(t) for t in tr.get('tags') or []],
+                    'notes': item.get('notes') or '',
                     'files': [(f.get('name') or '', int(f.get('length') or 0)) for f in tr.get('files') or []],
                 })
         return torrents
@@ -161,6 +163,9 @@ class Sources(BrowserBase):
                 'leechers': 0,
                 'downloads': 0,
                 'best': tr['best'],
+                # Shown in the SeaDex release list; .get(): torrents cached before these were stored lack them
+                'seadex': {'group': tr['group'], 'best': tr['best'], 'dual': tr['dual'],
+                           'tags': tr.get('tags', []), 'notes': tr.get('notes', '')},
             })
         return list_
 
@@ -179,7 +184,8 @@ class Sources(BrowserBase):
         if not anilist_id:
             control.log(f'SeaDex: No AniList ID for MAL {mal_id}')
             return empty
-        torrents = database.get(self._fetch_torrents, 24, anilist_id)
+        # The key names the format: answers cached before the notes and tags were stored are not reused
+        torrents = database.get(self._fetch_torrents, 24, anilist_id, key='notes')
         if not torrents:
             control.log(f'SeaDex: 0 torrents for AniList {anilist_id}')
             return empty
@@ -233,6 +239,7 @@ class Sources(BrowserBase):
             'sub': source_utils.getSubtitle_lang(res['name']),
             'cached': cached,
             'seeders': res['seeders'],
+            'seadex': res.get('seadex') or {},
         }
 
         if not cached:

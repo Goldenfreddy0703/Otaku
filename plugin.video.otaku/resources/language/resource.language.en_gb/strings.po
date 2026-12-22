@@ -2132,3 +2132,39 @@ msgstr ""
 msgctxt "#30576"
 msgid "Your release for this show isn't available for this episode"
 msgstr ""
+
+msgctxt "#30622"
+msgid "No SeaDex notes for this show."
+msgstr ""
+
+msgctxt "#30623"
+msgid "Group"
+msgstr ""
+
+msgctxt "#30624"
+msgid "Release"
+msgstr ""
+
+msgctxt "#30625"
+msgid "Tags"
+msgstr ""
+
+msgctxt "#30626"
+msgid "Status"
+msgstr ""
+
+msgctxt "#30627"
+msgid "The release you pick is remembered for this show."
+msgstr ""
+
+msgctxt "#30628"
+msgid "Search all providers and choose from every source found."
+msgstr ""
+
+msgctxt "#30629"
+msgid "Cached on %s"
+msgstr ""
+
+msgctxt "#30630"
+msgid "Not cached on %s: it is downloaded first"
+msgstr ""

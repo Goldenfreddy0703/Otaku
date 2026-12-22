@@ -9,7 +9,7 @@ the user picked last for a show is the one it continues with. When that is a rel
 provider (picked with Source Select), auto select steps aside for the show and SmartPlay plays it.
 """
 
-from resources.lib.ui import control, release_memory, source_utils
+from resources.lib.ui import control, release_memory
 
 def _releases(sources):
     """One source per SeaDex torrent, cached first, then SeaDex's best releases."""
@@ -49,12 +49,6 @@ def other_release(mal_id):
     """True when the show continues with a release the user picked from another provider."""
     picked = _users_release(mal_id)
     return bool(picked) and picked.get('provider') not in (None, 'seadex')
-
-
-def _label(source):
-    state = 'Cached' if source.get('cached') else 'Uncached'
-    tags = ' '.join(i for i in source['info'] if i != 'SEADEX')
-    return ' | '.join(filter(None, (state, source_utils.res[source['quality']], source['size'], tags, source['release_title'])))
 
 
 def enabled():
@@ -99,7 +93,8 @@ def play(mal_id, sources, action_args):
 
     source = automatic(mal_id, episode, releases)
     if source is None:
-        idx = control.select_dialog(control.lang(30544), [_label(s) for s in releases] + [control.lang(30545)])
+        from resources.lib.windows import seadex_list
+        idx = seadex_list.pick(mal_id, releases)
         if idx == -1:
             control.playList.clear()
             return True
