@@ -9,7 +9,6 @@ import base64
 import re
 import urllib.parse
 
-from bs4 import BeautifulSoup
 from resources.lib.ui import client, control, database, utils
 
 
@@ -35,6 +34,7 @@ class BrowserBase(object):
         response = client.get(f'https://chiaki.site/?/tools/watch_order/id/{mal_id}')
         if not response:
             return [] if response.status_code == 404 else None  # 404: the site doesn't have the title
+        from bs4 import BeautifulSoup  # here: importing it takes about a second, every scraper loads this file
         soup = BeautifulSoup(response.text, 'html.parser')
         if soup.find('tr', {'data-id': str(mal_id)}) is None:
             return []

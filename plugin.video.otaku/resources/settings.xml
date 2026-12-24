@@ -836,6 +836,14 @@
 					<default>false</default>
 					<control type="toggle"/>
 				</setting>
+				<setting id="seadex.autoselect" type="boolean" label="30542" help="30543">
+					<level>0</level>
+					<default>true</default>
+					<control type="toggle"/>
+					<dependencies>
+						<dependency type="visible" setting="provider.seadex">true</dependency>
+					</dependencies>
+				</setting>
 				<setting id="provider.tsukihime" type="boolean" label="30498" help="">
 					<level>0</level>
 					<default>false</default>
@@ -3928,14 +3936,6 @@
 						<allowempty>true</allowempty>
 					</constraints>
 					<visible>false</visible>
-				</setting>
-				<setting id="last_played_source" type="string" label="" help="">
-					<level>4</level>
-					<default>0</default>
-				</setting>
-				<setting id="last_watched_series" type="string" label="" help="">
-					<level>4</level>
-					<default>0</default>
 				</setting>
 				<setting id="addon.last_watched" type="string" label="" help="">
 					<level>4</level>
