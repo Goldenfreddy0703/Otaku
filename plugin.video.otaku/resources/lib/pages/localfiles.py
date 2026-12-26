@@ -49,8 +49,8 @@ class Sources(BrowserBase):
                     })
 
         filenames = source_utils.filter_sources('local', filenames, mal_id, season, episode, **source_utils.filter_kwargs(hints))
-        clean_filenames = [re.sub(r'\[.*?]\s*', '', i['name'].replace(',', '')) for i in filenames]
-        resp = source_utils.get_fuzzy_match(query, clean_filenames)
+        titles = (hints or {}).get('titles') or self._parse_query_titles(query)
+        resp = source_utils.match_release_titles(titles, [i['name'] for i in filenames], season)
         match_files = [filenames[i] for i in resp]
         max_workers = max(1, min(control.max_threads or 1, len(match_files) or 1))
         with ThreadPoolExecutor(max_workers=max_workers) as executor:

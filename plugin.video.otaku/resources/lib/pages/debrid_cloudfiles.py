@@ -11,9 +11,11 @@ class Sources(BrowserBase):
         self.cloud_files = []
         self.threads = []
         self.filter_kwargs = {}
+        self.titles = []
 
     def get_sources(self, query, mal_id, episode, season=None, hints=None):
         self.filter_kwargs = source_utils.filter_kwargs(hints)
+        self.titles = (hints or {}).get('titles') or self._parse_query_titles(query)
         debrid = control.enabled_debrid()
         cloud = control.enabled_cloud()
         tasks = []
@@ -38,8 +40,7 @@ class Sources(BrowserBase):
         api = real_debrid.RealDebrid()
         torrents = api.list_torrents()
         torrents = source_utils.filter_sources('realdebrid', torrents, mal_id, season, episode, **self.filter_kwargs)
-        filenames = [re.sub(r'\[.*?]\s*', '', i['filename'].replace(',', '')) for i in torrents]
-        resp = source_utils.get_fuzzy_match(query, filenames)
+        resp = source_utils.match_release_titles(self.titles, [i['filename'] for i in torrents], season)
 
         for i in resp:
             torrent = torrents[i]
@@ -77,8 +78,7 @@ class Sources(BrowserBase):
     def premiumize_cloud_inspection(self, query, mal_id, episode, season=None):
         cloud_items = premiumize.Premiumize().list_folder()
         cloud_items = source_utils.filter_sources('premiumize', cloud_items, mal_id, season, episode, **self.filter_kwargs)
-        filenames = [re.sub(r'\[.*?]\s*', '', i['name'].replace(',', '')) for i in cloud_items]
-        resp = source_utils.get_fuzzy_match(query, filenames)
+        resp = source_utils.match_release_titles(self.titles, [i['name'] for i in cloud_items], season)
 
         for i in resp:
             torrent = cloud_items[i]
@@ -112,8 +112,7 @@ class Sources(BrowserBase):
     def torbox_cloud_inspection(self, query, mal_id, episode, season=None):
         cloud_items = torbox.TorBox().list_torrents()
         cloud_items = source_utils.filter_sources('torbox', cloud_items, mal_id, season, episode, **self.filter_kwargs)
-        filenames = [re.sub(r'\[.*?]\s*', '', i['name'].replace(',', '')) for i in cloud_items]
-        resp = source_utils.get_fuzzy_match(query, filenames)
+        resp = source_utils.match_release_titles(self.titles, [i['name'] for i in cloud_items], season)
 
         for i in resp:
             torrent = cloud_items[i]
@@ -152,8 +151,7 @@ class Sources(BrowserBase):
         seen = set()
         torrents = [t for t in torrents if t.get('filename') and not (t['filename'] in seen or seen.add(t['filename']))]
         torrents = source_utils.filter_sources('alldebrid', torrents, mal_id, season, episode, **self.filter_kwargs)
-        filenames = [re.sub(r'\[.*?]\s*', '', i['filename'].replace(',', '')) for i in torrents]
-        resp = source_utils.get_fuzzy_match(query, filenames)
+        resp = source_utils.match_release_titles(self.titles, [i['filename'] for i in torrents], season)
 
         for i in resp:
             torrent = torrents[i]

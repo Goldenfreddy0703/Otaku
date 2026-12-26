@@ -8,6 +8,7 @@ Sections
 --------
 Quality & Info Detection   - getQuality, getAudio_lang, getInfo, etc.
 Episode Regex              - get_cache_check_reg, convert_to_bytes, get_size
+Release Title Matching     - match_release_titles (cloud / local files)
 Fuzzy Matching             - get_fuzzy_match, get_best_match
 Torrent Filtering          - filter_sources (season / episode / part regex)
 Text Cleaning              - remove_patterns, cleanup_text, clean_text, cleanTitle
@@ -18,6 +19,7 @@ Filter UI vocabulary       - INFO_STRUCT (codec / HDR / audio / misc tags for fi
 
 import re
 import string
+import unicodedata
 import xbmc
 
 
@@ -321,6 +323,125 @@ def get_size(size=0):
         size /= power
         n += 1
     return '{0:.2f} {1}'.format(size, power_labels[n])
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  Release Title Matching
+# ═══════════════════════════════════════════════════════════════════════════
+
+# Where the show name stops in a release: a season, episode or quality tag
+_NAME_END_RE = re.compile(r"""(?ix)
+    (?P<dash>\s-\s*(?:ep?\s*)?\d+(?:v\d)?(?![a-z0-9]))           # - 12
+    | (?<![a-z0-9])(?:
+        s\d{1,2}(?:[\s._-]*[ep]\d+)? | seasons?(?=[\s._-]*\d) | all\s+seasons | \d{1,2}(?:st|nd|rd|th)[\s._-]+season
+        | ep?[\s._]?\d+ | episodes? | v\d | vol
+        | \d{3,4}[pi] | [248]k | u?hd | hdtv | bd(?:rip|remux)? | blu[\s-]?ray | dvd(?:rip)? | web(?:[\s-]?(?:rip|dl))? | remux
+        | [hx][\s.]?26[45] | hevc | avc | av1 | aac | flac | 10[\s-]?bits?
+    )(?![a-z0-9])
+""")
+_RELEASE_SEASON_RE = re.compile(r'(?i)(?<![a-z0-9])(?:s|season[\s._-]*)\d{1,2}(?!\d)|(?<!\d)\d{1,2}(?:st|nd|rd|th)[\s._-]+season')
+_NAME_NOISE = {
+    'tv', 'animation', 'anime', 'series', 'complete', 'completed', 'full', 'collection', 'batch', 'end', 'uncensored', 'uncut', 'remastered',
+    'multi', 'dual', 'audio', 'sub', 'subs', 'subbed', 'dub', 'dubbed', 'english', 'eng', 'weekly', 'mkv', 'mp4', 'avi',
+}
+
+
+def _title_words(text):
+    text = re.sub(r"['\u2018\u2019`]", '', text.replace('×', ' x ').replace('&', ' and '))
+    has_letters = any(char.isalpha() for char in text)
+    text = unicodedata.normalize('NFKD', text).encode('ascii', 'ignore').decode('ascii')
+    words = [w.lstrip('0') or '0' if w.isdigit() else w for w in re.findall(r'[a-z0-9]+', text.lower())]
+    # Only the number is left of a name in another script
+    return [] if has_letters and all(w.isdigit() for w in words) else words
+
+
+def _name_words(words):
+    return [w for w in words if w not in _NAME_NOISE] or words
+
+
+def match_release_titles(titles, filenames, season=None):
+    """
+    Indices of the releases named after one of a show's titles, best matches first.
+
+    A release matches when its name is made of the title's words, with none missing and none
+    extra: a word the titles don't have means another show, arc or sequel number. Spacing,
+    punctuation, word order and small spelling differences don't matter ("Aoashi" = "Ao Ashi").
+
+    Releases often drop part of a long title, so for a title such as "Show: Arc Name":
+      - the last part plus any other part is enough ("Demon Slayer Mugen Train")
+      - when season is 2 or later, one part or the first words are enough for a release that
+        names its season ("Demon Slayer S03E05"), as filter_sources has checked the number.
+        In season 1 that would confuse a spin-off with its main show
+    """
+    from difflib import get_close_matches
+    from resources.lib.ui import utils
+
+    vocabulary = set()
+    full, parts, single = [], [], []
+    for title in titles:
+        title = re.sub(r'\((?:TV|\d{4})\)', '', title or '')
+        vocabulary.update(_title_words(title))
+        title = utils.strip_season_tokens(title, parts=True)
+        words = _name_words(_title_words(title))
+        if not words:
+            continue
+        full.append(words)
+        segments = [_name_words(w) for w in map(_title_words, re.split(r':\s|\s[-~\u2013]|[~\u2013]', title)) if w]
+        if len(segments) > 1:
+            parts.append(segments)
+            single += [s for s in segments if len(''.join(s)) >= 4]
+        single += [words[:n] for n in range(1, len(words)) if n > 1 or len(words[0]) >= 6]
+
+    season = int(season or 0)
+    if season > 1:
+        # "Overlord Season 2" is also released as "Overlord 2" and "Overlord II"
+        vocabulary.update([str(season)] + [roman.lower() for roman, n in utils.ROMAN_SEASONS.items() if n == season])
+    known = {}
+
+    def to_known(word):
+        """The title word this one spells, or None."""
+        if word not in known:
+            close = [word] if word in vocabulary else []
+            if not close and len(word) >= 5 and word.isalpha():
+                close = get_close_matches(word, vocabulary, 1, 0.88)
+            known[word] = close[0] if close else None
+        return known[word]
+
+    def same(name, joined, words):
+        return joined == ''.join(words) or name == set(words)
+
+    def score(filename):
+        later_season = season > 1 and _RELEASE_SEASON_RE.search(filename)
+        best = 0
+        # Releases often add the title in another language: "Aoashi S02E03 | Ao Ashi Season 2"
+        for chunk in re.split(r'[\[\](){}|\u3010\u3011]|\s/\s', filename):
+            tag = _NAME_END_RE.search(chunk)
+            words = _title_words(chunk[:tag.start()] if tag else chunk)
+            # Another number is the year or episode, unless a title has it ("Mob Psycho 100").
+            # Before " - 12" it is a sequel number instead ("Spy x Family 3 - 04")
+            sequel = tag and tag.group('dash')
+            end = next((i for i, w in enumerate(words)
+                        if i and w.isdigit() and w not in vocabulary and not (sequel and len(w) < 4)), len(words))
+            words = [w for w in words[:end] if w not in _NAME_NOISE]
+            if not words:
+                continue
+            joined = ''.join(words)
+            name = {to_known(w) for w in words}
+            if any(same(name, joined, w) for w in full):
+                return 3
+            if None not in name:
+                if any(name >= set(w) for w in full):
+                    return 3
+                if any(name >= set(p[-1]) and any(name >= set(s) for s in p[:-1]) for p in parts):
+                    best = 2
+            if later_season and any(joined == ''.join(w) or None not in name and name >= set(w) for w in single):
+                best = max(best, 1)
+        return best
+
+    scores = [(score(filename), i) for i, filename in enumerate(filenames)]
+    matches = [i for s, i in sorted(scores, key=lambda x: -x[0]) if s]
+    control.log(f"Title Match: {len(matches)}/{len(filenames)} releases match {titles}")
+    return matches
 
 
 # ═══════════════════════════════════════════════════════════════════════════
