@@ -23,6 +23,7 @@ import io
 import json
 import random
 import re
+import socket
 import ssl
 import sys
 import threading
@@ -163,6 +164,86 @@ class Response:
 #  Legacy Request - Full-Featured urllib with CF/DDG Bypass
 # ═══════════════════════════════════════════════════════════════════════════
 
+_FALLBACK_CONNECT_TIMEOUT = 2  # seconds an address gets to connect while another address is left to try
+
+
+def _create_connection(address, timeout=socket._GLOBAL_DEFAULT_TIMEOUT, source_address=None):
+    """socket.create_connection, but a host with both IPv6 and IPv4 addresses doesn't wait the whole timeout
+    on an address that never answers (seadex.moe's IPv6 address, for example) before trying the next."""
+    host, port = address
+    infos = socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM)
+    if len({info[0] for info in infos}) < 2:
+        return socket.create_connection(address, timeout, source_address)
+
+    default = timeout is socket._GLOBAL_DEFAULT_TIMEOUT
+    if default or timeout is None:
+        short_timeout = _FALLBACK_CONNECT_TIMEOUT
+    else:
+        short_timeout = min(timeout, _FALLBACK_CONNECT_TIMEOUT)
+
+    last_error = None
+    for index, (family, socktype, proto, _, sockaddr) in enumerate(infos):
+        last = index == len(infos) - 1
+        sock = None
+        try:
+            sock = socket.socket(family, socktype, proto)
+            if not last:
+                sock.settimeout(short_timeout)
+            elif not default:
+                sock.settimeout(timeout)
+            if source_address:
+                sock.bind(source_address)
+            sock.connect(sockaddr)
+            # Reads get the full request timeout back
+            if not last:
+                sock.settimeout(socket.getdefaulttimeout() if default else timeout)
+            return sock
+        except OSError as e:
+            last_error = e
+            if sock is not None:
+                sock.close()
+
+    try:
+        raise last_error
+    finally:
+        last_error = None  # break the traceback reference cycle
+
+
+class _HTTPConnection(http.client.HTTPConnection):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._create_connection = _create_connection
+
+
+class _HTTPSConnection(http.client.HTTPSConnection):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._create_connection = _create_connection
+
+
+class _HTTPHandler(urllib.request.HTTPHandler):
+    def http_open(self, req):
+        return self.do_open(_HTTPConnection, req)
+
+
+class _HTTPSHandler(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        kwargs = {'context': self._context}
+        if hasattr(self, '_check_hostname'):  # Python < 3.12
+            kwargs['check_hostname'] = self._check_hostname
+        return self.do_open(_HTTPSConnection, req, **kwargs)
+
+
+def _build_opener(*handlers):
+    """build_opener that never falls back to the stdlib HTTP/HTTPS handlers"""
+    handlers = list(handlers)
+    if not any(isinstance(h, urllib.request.HTTPHandler) for h in handlers):
+        handlers.append(_HTTPHandler())
+    if not any(isinstance(h, urllib.request.HTTPSHandler) for h in handlers):
+        handlers.append(_HTTPSHandler())
+    return urllib.request.build_opener(*handlers)
+
+
 def request(
         url,
         close=True,
@@ -215,8 +296,8 @@ def request(
 
         if proxy is not None:
             handlers += [urllib.request.ProxyHandler(
-                {'http': '%s' % proxy}), urllib.request.HTTPHandler]
-            opener = urllib.request.build_opener(*handlers)
+                {'http': '%s' % proxy}), _HTTPHandler()]
+            opener = _build_opener(*handlers)
             opener = urllib.request.install_opener(opener)
 
         if params is not None:
@@ -226,10 +307,10 @@ def request(
 
         if output == 'cookie' or output == 'extended' or not close:
             cookies = http.cookiejar.LWPCookieJar()
-            handlers += [urllib.request.HTTPHandler(),
-                         urllib.request.HTTPSHandler(),
+            handlers += [_HTTPHandler(),
+                         _HTTPSHandler(),
                          urllib.request.HTTPCookieProcessor(cookies)]
-            opener = urllib.request.build_opener(*handlers)
+            opener = _build_opener(*handlers)
             opener = urllib.request.install_opener(opener)
 
         if output == 'elapsed':
@@ -257,7 +338,7 @@ def request(
                 ssl_context.check_hostname = False if not verify else True
                 ssl_context.verify_mode = ssl.CERT_NONE if not verify else ssl.CERT_REQUIRED
                 ssl_context.set_alpn_protocols(['http/1.1'])
-                handlers += [urllib.request.HTTPSHandler(context=ssl_context)]
+                handlers += [_HTTPSHandler(context=ssl_context)]
                 ssl_context_created = True
                 control.log(f"Using TLS version: {tls_version}")
             except Exception as e:
@@ -269,7 +350,7 @@ def request(
                     ssl_context = ssl._create_unverified_context()
                     ssl._create_default_https_context = ssl._create_unverified_context
                     ssl_context.set_alpn_protocols(['http/1.1'])
-                    handlers += [urllib.request.HTTPSHandler(context=ssl_context)]
+                    handlers += [_HTTPSHandler(context=ssl_context)]
                     ssl_context_created = True
                 except BaseException:
                     pass
@@ -281,7 +362,7 @@ def request(
                     ssl_context.check_hostname = False
                     ssl_context.verify_mode = ssl.CERT_NONE
                     ssl_context.set_alpn_protocols(['http/1.1'])
-                    handlers += [urllib.request.HTTPSHandler(context=ssl_context)]
+                    handlers += [_HTTPSHandler(context=ssl_context)]
                     ssl_context_created = True
                 except BaseException:
                     pass
@@ -289,20 +370,19 @@ def request(
                 try:
                     ssl_context = ssl.create_default_context(cafile=CERT_FILE)
                     ssl_context.set_alpn_protocols(['http/1.1'])
-                    handlers += [urllib.request.HTTPSHandler(context=ssl_context)]
+                    handlers += [_HTTPSHandler(context=ssl_context)]
                     ssl_context_created = True
                 except BaseException:
                     pass
 
         # Build opener with handlers
-        if handlers:
-            opener = urllib.request.build_opener(*handlers)
-            if use_session:
-                # Store opener for session reuse with timestamp
-                _session_openers[domain] = opener
-                _session_timestamps[domain] = time.time()
-            else:
-                urllib.request.install_opener(opener)
+        opener = _build_opener(*handlers)
+        if use_session:
+            # Store opener for session reuse with timestamp
+            _session_openers[domain] = opener
+            _session_timestamps[domain] = time.time()
+        else:
+            urllib.request.install_opener(opener)
 
         if url.startswith('//'):
             url = 'http:' + url
@@ -368,7 +448,7 @@ def request(
                 http_error_303 = http_error_302
                 http_error_307 = http_error_302
 
-            opener = urllib.request.build_opener(NoRedirectHandler())
+            opener = _build_opener(NoRedirectHandler())
             urllib.request.install_opener(opener)
 
         url = byteify(url.replace(' ', '%20'))
