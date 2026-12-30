@@ -20,15 +20,18 @@ class ANIZIPAPI:
             return response.json()
 
     @staticmethod
+    def numbered_episodes(result):
+        return [result['episodes'][res] for res in (result or {}).get('episodes') or {} if res.isdigit()]
+
+    @staticmethod
     def parse_episode_view(res, mal_id, season, poster, fanart, clearart, clearlogo, eps_watched, update_time, tvshowtitle, dub_data, filler_data, episodes=None):
         if indexers.should_hide_unaired_episode(res.get('airDate', '')):
             return None
         kodi_meta = pickle.loads(database.get_show(mal_id)['kodi_meta'])
         episode = int(res['episode'])
         url = f"{mal_id}/{episode}"
-        title = res['title']['en']
-        if not title:
-            title = f'Episode {episode}'
+        titles = res.get('title') or {}
+        title = titles.get('en') or titles.get('x-jat') or f'Episode {episode}'
         image = res['image'] if res.get('image') else poster
         info = {
             'UniqueIDs': {
@@ -69,7 +72,7 @@ class ANIZIPAPI:
         if not result:
             return []
 
-        result_ep = [result['episodes'][res] for res in result['episodes'] if res.isdigit()]
+        result_ep = self.numbered_episodes(result)
         # kodi_episodes = kodi_meta['episodes']
         # if kodi_episodes:
         #     control.print(f"Kodi Episodes: {kodi_episodes}, ANIZIP Episodes: {len(result_ep)}")
@@ -84,27 +87,24 @@ class ANIZIPAPI:
         # Parallelize episode parsing for faster processing
         all_results = utils.parallel_process(result_ep, mapfunc)
         all_results = [r for r in all_results if r is not None]
+        all_results = sorted(all_results, key=lambda x: x['info']['episode'])
 
         if control.getBool('override.meta.api') and control.getBool('override.meta.notify'):
             control.notify("Anizip", f'{tvshowtitle} Added to Database', icon=poster)
         return all_results
 
     def append_episodes(self, mal_id, episodes, eps_watched, poster, fanart, clearart, clearlogo, tvshowtitle, dub_data=None):
-        update_time, diff = indexers.get_diff(episodes[-1])
-        if diff > control.getInt('interface.check.updates'):
-            result = self.get_anime_info(mal_id)
-            result_ep = [result['episodes'][res] for res in result['episodes'] if res.isdigit()]
-            season = indexers.refresh_season(mal_id, episodes)
-            mapfunc2 = partial(self.parse_episode_view, mal_id=mal_id, season=season, poster=poster, fanart=fanart, clearart=clearart, clearlogo=clearlogo, eps_watched=eps_watched, update_time=update_time, tvshowtitle=tvshowtitle, dub_data=dub_data, filler_data=None, episodes=episodes)
-            # Parallelize episode parsing
-            all_results = utils.parallel_process(result_ep, mapfunc2)
-            all_results = [r for r in all_results if r is not None]
-            if control.getBool('override.meta.api') and control.getBool('override.meta.notify'):
-                control.notify("ANIZIP Appended", f'{tvshowtitle} Appended to Database', icon=poster)
-        else:
-            mapfunc1 = partial(indexers.parse_episodes, eps_watched=eps_watched, dub_data=dub_data)
-            # Parallelize episode parsing
-            all_results = utils.parallel_process(episodes, mapfunc1)
+        update_time = datetime.date.today().isoformat()
+        result_ep = self.numbered_episodes(self.get_anime_info(mal_id))
+        if not result_ep:
+            return []
+        season = indexers.refresh_season(mal_id, episodes)
+        mapfunc2 = partial(self.parse_episode_view, mal_id=mal_id, season=season, poster=poster, fanart=fanart, clearart=clearart, clearlogo=clearlogo, eps_watched=eps_watched, update_time=update_time, tvshowtitle=tvshowtitle, dub_data=dub_data, filler_data=None, episodes=episodes)
+        # Parallelize episode parsing
+        all_results = utils.parallel_process(result_ep, mapfunc2)
+        all_results = indexers.finish_refresh(mal_id, [r for r in all_results if r is not None], episodes, eps_watched, dub_data, update_time)
+        if control.getBool('override.meta.api') and control.getBool('override.meta.notify'):
+            control.notify("ANIZIP Appended", f'{tvshowtitle} Appended to Database', icon=poster)
         return all_results
 
     def get_episodes(self, mal_id, show_meta):
@@ -126,7 +126,7 @@ class ANIZIPAPI:
         dub_data = indexers.process_dub(mal_id, kodi_meta['ename']) if control.getBool('jz.dub') else None
 
         if episodes:
-            if kodi_meta['status'] not in ["FINISHED", "Finished Airing"]:
+            if indexers.refresh_due(kodi_meta, episodes):
                 return self.append_episodes(mal_id, episodes, eps_watched, poster, fanart, clearart, clearlogo, tvshowtitle, dub_data)
             return indexers.process_episodes(episodes, eps_watched, dub_data)
         if kodi_meta['episodes'] is None or kodi_meta['episodes'] > 99:

@@ -19,8 +19,7 @@ class ANIDBAPI:
         self.base_url = 'http://api.anidb.net:9001/httpapi'
 
     def get_anidb_id(self, mal_id):
-        meta_ids = database.get_mappings(mal_id, 'mal_id')
-        return meta_ids.get('anidb_id')
+        return database.get_service_id(mal_id, 'anidb_id')
 
     def get_anime(self, anidb_id):
         """
@@ -73,16 +72,21 @@ class ANIDBAPI:
                 episodes[int(epno.text)] = (score, control.safe_call(int, rating.get('votes'), default=0))
         return show, episodes
 
-    def get_episode_meta(self, mal_id):
-        anidb_id = self.get_anidb_id(mal_id)
+    def get_episode_meta(self, mal_id, anidb_id):
+        """The parsed AniDB answer, cached for 12 hours: AniDB bans heavy users, so a new
+        episode can show a day late. None when it didn't answer."""
+        return database.get(self.fetch_episode_meta, 12, anidb_id, mal_id)
+
+    def fetch_episode_meta(self, anidb_id, mal_id):
         response = self.get_anime(anidb_id)
         alt_titles = []
         episodes = []
         if response:
             root = ET.fromstring(response.text)
-            if root.tag != 'error':
-                from resources.lib.ui import scores
-                control.safe_call(scores.store_anidb, mal_id, *self.parse_ratings(root), log_msg='AniDB score cache failed')
+            if root.tag == 'error':
+                return None
+            from resources.lib.ui import scores
+            control.safe_call(scores.store_anidb, mal_id, *self.parse_ratings(root), log_msg='AniDB score cache failed')
             # Parse the <titles> element for alternative titles.
             titles_elem = root.find('titles')
             if titles_elem is not None:
@@ -119,7 +123,7 @@ class ANIDBAPI:
                     'rating': rating_val,
                     'votes': votes_val,
                 })
-        return {'alt_titles': alt_titles, 'episodes': episodes}
+            return {'alt_titles': alt_titles, 'episodes': episodes}
 
     @staticmethod
     def parse_episode_view(res, mal_id, season, poster, fanart, clearart, clearlogo, eps_watched, update_time, tvshowtitle, dub_data, filler_data, episodes=None):
@@ -176,7 +180,7 @@ class ANIDBAPI:
             return []
 
         update_time = datetime.date.today().isoformat()
-        result = self.get_episode_meta(mal_id)
+        result = self.get_episode_meta(mal_id, anidb_id)
         # Ensure we have episodes to process.
         if not result or not result['episodes']:
             return []
@@ -201,27 +205,20 @@ class ANIDBAPI:
         if not anidb_id:
             return []
 
-        update_time, diff = indexers.get_diff(episodes[-1])
-        if diff > control.getInt('interface.check.updates'):
-            result = self.get_episode_meta(mal_id)
-            season = indexers.refresh_season(mal_id, episodes)
-            mapfunc2 = partial(self.parse_episode_view, mal_id=mal_id, season=season, poster=poster, fanart=fanart, clearart=clearart, clearlogo=clearlogo, eps_watched=eps_watched, update_time=update_time, tvshowtitle=tvshowtitle, dub_data=dub_data, filler_data=filler_data, episodes=episodes)
-            # Parallelize episode parsing
-            all_results = utils.parallel_process(result['episodes'], mapfunc2)
-            all_results = [r for r in all_results if r is not None]
-            if control.getBool('override.meta.api') and control.getBool('override.meta.notify'):
-                control.notify("AniDB", f'{tvshowtitle} Appended to Database', icon=poster)
-        else:
-            mapfunc1 = partial(indexers.parse_episodes, eps_watched=eps_watched, dub_data=dub_data)
-            # Parallelize episode parsing
-            all_results = utils.parallel_process(episodes, mapfunc1)
+        update_time = datetime.date.today().isoformat()
+        result = self.get_episode_meta(mal_id, anidb_id)
+        if not result or not result['episodes']:
+            return []
+        season = indexers.refresh_season(mal_id, episodes)
+        mapfunc2 = partial(self.parse_episode_view, mal_id=mal_id, season=season, poster=poster, fanart=fanart, clearart=clearart, clearlogo=clearlogo, eps_watched=eps_watched, update_time=update_time, tvshowtitle=tvshowtitle, dub_data=dub_data, filler_data=filler_data, episodes=episodes)
+        # Parallelize episode parsing
+        all_results = utils.parallel_process(result['episodes'], mapfunc2)
+        all_results = indexers.finish_refresh(mal_id, [r for r in all_results if r is not None], episodes, eps_watched, dub_data, update_time)
+        if control.getBool('override.meta.api') and control.getBool('override.meta.notify'):
+            control.notify("AniDB", f'{tvshowtitle} Appended to Database', icon=poster)
         return all_results
 
     def get_episodes(self, mal_id, show_meta):
-        anidb_id = self.get_anidb_id(mal_id)
-        if not anidb_id:
-            return []
-
         kodi_meta = pickle.loads(database.get_show(mal_id)['kodi_meta'])
         kodi_meta.update(pickle.loads(show_meta['art']))
         fanart = kodi_meta.get('fanart')
@@ -240,7 +237,7 @@ class ANIDBAPI:
         dub_data = indexers.process_dub(mal_id, kodi_meta['ename']) if control.getBool('jz.dub') else None
 
         if episodes:
-            if kodi_meta['status'] not in ["FINISHED", "Finished Airing"]:
+            if indexers.refresh_due(kodi_meta, episodes):
                 return self.append_episodes(mal_id, episodes, eps_watched, poster, fanart, clearart, clearlogo, tvshowtitle, dub_data)
             return indexers.process_episodes(episodes, eps_watched, dub_data)
         if kodi_meta['episodes'] is None or kodi_meta['episodes'] > 99:

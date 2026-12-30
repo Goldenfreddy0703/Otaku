@@ -1,5 +1,7 @@
 import datetime
+import importlib
 import pickle
+import traceback
 
 from resources.lib.ui import control, database, utils
 
@@ -33,8 +35,17 @@ class _BrowserProxy:
 BROWSER = _BrowserProxy()
 
 
+_META_SOURCES = {'simkl': 'SIMKLAPI', 'anizip': 'ANIZIPAPI', 'jikanmoe': 'JikanAPI', 'anidb': 'ANIDBAPI',
+                 'kitsu': 'KitsuAPI', 'otaku': 'OtakuAPI'}
+
+
+def _meta_source(name):
+    # Imported on demand: only the sources that are asked get loaded
+    module = importlib.import_module(f'resources.lib.indexers.{name}')
+    return getattr(module, _META_SOURCES[name])()
+
+
 def get_anime_init(mal_id):
-    # Lazy import indexers - only import what's actually needed
     show_meta = database.get_show_meta(mal_id)
     show = database.get_show(mal_id)
 
@@ -47,47 +58,24 @@ def get_anime_init(mal_id):
         if not show_meta or not show:
             return [], 'episodes'
 
+    # The chosen source goes first, the others follow in the usual order
+    order = ['simkl', 'anizip', 'jikanmoe', 'anidb', 'kitsu']
     if control.getBool('override.meta.api'):
-        # Import only the specified indexer when override is enabled
-        meta_api = control.getSetting('meta.api')
-        if meta_api == 'simkl':
-            from resources.lib.indexers import simkl
-            data = simkl.SIMKLAPI().get_episodes(mal_id, show_meta)
-        elif meta_api == 'anizip':
-            from resources.lib.indexers import anizip
-            data = anizip.ANIZIPAPI().get_episodes(mal_id, show_meta)
-        elif meta_api == 'jikanmoe':
-            from resources.lib.indexers import jikanmoe
-            data = jikanmoe.JikanAPI().get_episodes(mal_id, show_meta)
-        elif meta_api == 'anidb':
-            from resources.lib.indexers import anidb
-            data = anidb.ANIDBAPI().get_episodes(mal_id, show_meta)
-        elif meta_api == 'kitsu':
-            from resources.lib.indexers import kitsu
-            data = kitsu.KitsuAPI().get_episodes(mal_id, show_meta)
-        elif meta_api == 'otaku':
-            from resources.lib.indexers import otaku
-            data = otaku.OtakuAPI().get_episodes(mal_id, show_meta)
-        else:
-            data = None
-    else:
-        # Fallback chain - import indexers one by one as needed
-        from resources.lib.indexers import simkl
-        data = simkl.SIMKLAPI().get_episodes(mal_id, show_meta)
-        if not data:
-            from resources.lib.indexers import anizip
-            data = anizip.ANIZIPAPI().get_episodes(mal_id, show_meta)
-        if not data:
-            from resources.lib.indexers import jikanmoe
-            data = jikanmoe.JikanAPI().get_episodes(mal_id, show_meta)
-        if not data:
-            from resources.lib.indexers import anidb
-            data = anidb.ANIDBAPI().get_episodes(mal_id, show_meta)
-        if not data:
-            from resources.lib.indexers import kitsu
-            data = kitsu.KitsuAPI().get_episodes(mal_id, show_meta)
-        if not data:
+        chosen = control.getSetting('meta.api')
+        if chosen in _META_SOURCES:
+            order = [chosen] + [name for name in order if name != chosen]
+    data = []
+    for name in order:
+        try:
+            data = _meta_source(name).get_episodes(mal_id, show_meta)
+        except Exception as e:
+            control.log(f'Episode meta: {name} failed for MAL {mal_id}: {e}\n{traceback.format_exc()}', 'error')
             data = []
+        if data:
+            break
+    if not data:
+        from resources.lib import indexers
+        data = indexers.stored_episodes(mal_id)
     _fill_backgrounds(data, show_meta)
     return data, 'episodes'
 
