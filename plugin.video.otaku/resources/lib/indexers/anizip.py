@@ -89,7 +89,7 @@ class ANIZIPAPI:
         all_results = [r for r in all_results if r is not None]
         all_results = sorted(all_results, key=lambda x: x['info']['episode'])
 
-        if control.getBool('override.meta.api') and control.getBool('override.meta.notify'):
+        if all_results and control.getBool('episode.source.notify'):
             control.notify("Anizip", f'{tvshowtitle} Added to Database', icon=poster)
         return all_results
 
@@ -103,7 +103,7 @@ class ANIZIPAPI:
         # Parallelize episode parsing
         all_results = utils.parallel_process(result_ep, mapfunc2)
         all_results = indexers.finish_refresh(mal_id, [r for r in all_results if r is not None], episodes, eps_watched, dub_data, update_time)
-        if control.getBool('override.meta.api') and control.getBool('override.meta.notify'):
+        if all_results and control.getBool('episode.source.notify'):
             control.notify("ANIZIP Appended", f'{tvshowtitle} Appended to Database', icon=poster)
         return all_results
 

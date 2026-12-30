@@ -252,13 +252,37 @@
 					</constraints>
 					<control type="spinner" format="string"/>
 				</setting>
-				<setting id="override.meta.api" type="boolean" label="30103" help="">
+				<setting id="episode.source" type="string" label="30558" help="30559">
+					<level>1</level>
+					<default>auto</default>
+					<constraints>
+						<!-- All labels are string IDs: Kodi drops the plain ones when a list has both kinds -->
+						<options>
+							<option label="30560">auto</option>
+							<option label="30227">simkl</option>
+							<option label="30562">anizip</option>
+							<option label="30218">jikanmoe</option>
+							<option label="30563">anidb</option>
+							<option label="30222">kitsu</option>
+							<option label="30561">otaku</option>
+						</options>
+					</constraints>
+					<control type="list" format="string">
+						<heading>30558</heading>
+					</control>
+				</setting>
+				<setting id="episode.source.notify" type="boolean" label="30320" help="">
 					<level>1</level>
 					<default>false</default>
 					<control type="toggle"/>
 				</setting>
+				<!-- Old episode source settings, hidden: only read by migrate_episode_source in service.py -->
+				<setting id="override.meta.api" type="boolean" label="30103" help="">
+					<level>4</level>
+					<default>false</default>
+				</setting>
 				<setting id="meta.api" type="string" label="30103" help="" parent="override.meta.api">
-					<level>1</level>
+					<level>4</level>
 					<default>simkl</default>
 					<constraints>
 						<options>
@@ -270,18 +294,10 @@
 							<option label="otaku">otaku</option>
 						</options>
 					</constraints>
-					<control type="spinner" format="string"/>
-					<dependencies>
-						<dependency type="visible" setting="override.meta.api">true</dependency>
-					</dependencies>
 				</setting>
 				<setting id="override.meta.notify" type="boolean" label="30320" help="" parent="override.meta.api">
-					<level>1</level>
+					<level>4</level>
 					<default>false</default>
-					<control type="toggle"/>
-					<dependencies>
-						<dependency type="visible" setting="override.meta.api">true</dependency>
-					</dependencies>
 				</setting>
 			</group>
 

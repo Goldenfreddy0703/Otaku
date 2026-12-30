@@ -58,12 +58,11 @@ def get_anime_init(mal_id):
         if not show_meta or not show:
             return [], 'episodes'
 
-    # The chosen source goes first, the others follow in the usual order
+    # A picked source goes first and the others follow; Auto (or an unknown value) keeps this order
     order = ['simkl', 'anizip', 'jikanmoe', 'anidb', 'kitsu']
-    if control.getBool('override.meta.api'):
-        chosen = control.getSetting('meta.api')
-        if chosen in _META_SOURCES:
-            order = [chosen] + [name for name in order if name != chosen]
+    chosen = control.getSetting('episode.source')
+    if chosen in _META_SOURCES:
+        order = [chosen] + [name for name in order if name != chosen]
     data = []
     for name in order:
         try:
