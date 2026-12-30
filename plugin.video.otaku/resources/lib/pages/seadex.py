@@ -82,6 +82,8 @@ class Sources(BrowserBase):
                     'tracker': tr.get('tracker') or '',
                     'best': bool(tr.get('isBest')),
                     'dual': bool(tr.get('dualAudio')),
+                    'tags': [str(t) for t in tr.get('tags') or []],
+                    'notes': item.get('notes') or '',
                     'files': [(f.get('name') or '', int(f.get('length') or 0)) for f in tr.get('files') or []],
                 })
         return torrents
@@ -146,12 +148,20 @@ class Sources(BrowserBase):
                 return True
         return False
 
-    def _to_list(self, torrents):
+    @classmethod
+    def _movie_file(cls, torrent):
+        """The movie's file name: the largest video in the release (extras are smaller)."""
+        videos = cls._video_files(torrent)
+        return max(videos, key=lambda f: f[1])[0].rsplit('/', 1)[-1] if videos else ''
+
+    def _to_list(self, torrents, is_movie=False):
         list_ = []
         for tr in torrents:
             byte_size = sum(length for _, length in tr['files'])
             name = self._release_name(tr)
             list_.append({
+                # A movie's file has no episode number to find it by, so the debrid is told its name
+                'filename': self._movie_file(tr) if is_movie else '',
                 'name': name,
                 'magnet': f"magnet:?xt=urn:btih:{tr['hash']}&dn={quote(name)}" + ''.join(f'&tr={quote(t, safe="")}' for t in self._TRACKERS),
                 'hash': tr['hash'],
@@ -161,6 +171,9 @@ class Sources(BrowserBase):
                 'leechers': 0,
                 'downloads': 0,
                 'best': tr['best'],
+                # Shown in the SeaDex release list; .get(): torrents cached before these were stored lack them
+                'seadex': {'group': tr['group'], 'best': tr['best'], 'dual': tr['dual'],
+                           'tags': tr.get('tags', []), 'notes': tr.get('notes', '')},
             })
         return list_
 
@@ -179,7 +192,8 @@ class Sources(BrowserBase):
         if not anilist_id:
             control.log(f'SeaDex: No AniList ID for MAL {mal_id}')
             return empty
-        torrents = database.get(self._fetch_torrents, 24, anilist_id)
+        # The key names the format: answers cached before the notes and tags were stored are not reused
+        torrents = database.get(self._fetch_torrents, 24, anilist_id, key='notes')
         if not torrents:
             control.log(f'SeaDex: 0 torrents for AniList {anilist_id}')
             return empty
@@ -197,7 +211,7 @@ class Sources(BrowserBase):
                 return empty
 
         # Release names carry no episode number, so the title filter would reject batches; the file check above is the filter
-        list_ = {i['hash']: i for i in self._to_list(torrents)}.values()
+        list_ = {i['hash']: i for i in self._to_list(torrents, is_movie)}.values()
         cache_list, uncached_list = Debrid().torrentCacheCheck(
             list(list_), mal_id=mal_id, episode=episode_zfill, media_type='movie' if is_movie else 'episode')
         cache_list = sorted(cache_list, key=lambda k: not k.get('best'))
@@ -233,7 +247,10 @@ class Sources(BrowserBase):
             'sub': source_utils.getSubtitle_lang(res['name']),
             'cached': cached,
             'seeders': res['seeders'],
+            'seadex': res.get('seadex') or {},
         }
+        if res.get('filename'):
+            source['filename'] = res['filename']
 
         if not cached:
             source['magnet'] = res['magnet']

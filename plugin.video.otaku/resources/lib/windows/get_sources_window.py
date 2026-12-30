@@ -8,11 +8,10 @@ class GetSources(BaseWindow):
     def __init__(self, xml_file, xml_location, actionArgs=None):
         super().__init__(xml_file, xml_location, actionArgs=actionArgs)
 
-        control.closeBusyDialog()
+        self.silent = actionArgs.get('silent')
         self.setProperty('process_started', 'false')
         self.setProperty('progress', '0')
 
-        self.silent = actionArgs.get('silent')
         self.canceled = False
         self.return_data = []
         self.args = actionArgs
@@ -28,6 +27,10 @@ class GetSources(BaseWindow):
         self.local_files = []
         self.remainingProviders = []
         self.remaining_providers_list = []
+
+    @staticmethod
+    def keeps_busy_dialog(actionArgs):
+        return bool((actionArgs or {}).get('silent'))  # a silent search opens no window: its spinner stays up
 
     def onInit(self):
         threading.Thread(target=self.getSources, args=[self.args]).start()

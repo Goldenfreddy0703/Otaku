@@ -103,7 +103,8 @@ def _fill_backgrounds(episodes, show_meta):
         episode['image']['fanart'] = art.get('fanart')
 
 
-def get_sources(mal_id, episode, media_type, rescrape=False, source_select=False, silent=False):
+def get_sources(mal_id, episode, media_type, rescrape=False, source_select=False, silent=False, only=None):
+    """Search the enabled providers, or only the ones in `only`."""
     from resources.lib import pages
     if not (show := database.get_show(mal_id)):
         show = BROWSER.get_anime(mal_id)
@@ -133,13 +134,13 @@ def get_sources(mal_id, episode, media_type, rescrape=False, source_select=False
         'rescrape': rescrape,
         'source_select': source_select,
         'silent': silent,
+        'only': only,
         'season': season,
         'part': part,
         'hints': hints,
     }
 
-    sources = pages.getSourcesHelper(actionArgs)
-    return sources
+    return pages.getSourcesHelper(actionArgs)
 
 
 # Lazy-loaded Next Up API instance

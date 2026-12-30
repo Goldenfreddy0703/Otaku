@@ -6,7 +6,7 @@ import urllib.parse
 
 from resources.lib.WatchlistIntegration import watchlist_update_episode
 from resources.lib.debrid import all_debrid, debrid_link, easynews, premiumize, real_debrid, torbox, easydebrid
-from resources.lib.ui import client, control, ffprobe_chapters, source_utils, player
+from resources.lib.ui import client, control, ffprobe_chapters, release_memory, source_utils, player
 from resources.lib.windows.base_window import BaseWindow
 
 control.sys.path.append(control.dataPath)
@@ -56,6 +56,7 @@ class Resolver(BaseWindow):
         self.mal_id = actionArgs['mal_id']
         # self.season = database.get_episode(self.mal_id)['season']
         self.episode = int(actionArgs.get('episode', 1))
+        self.is_episode = 'episode' in actionArgs
         self.play = actionArgs.get('play')
         self.source_select_close = actionArgs.get('close')
         self.resume = actionArgs.get('resume')
@@ -68,58 +69,22 @@ class Resolver(BaseWindow):
         # if self.season:
         #     control.setStr('resolve_season', str(self.season))
 
-        # if self.source_select:
-        #     control.setSetting('last_played_source', str(None))
-
     def onInit(self):
         self.sources = self.reorder_sources(self.sources)
         self.resolve(self.sources)
 
     def reorder_sources(self, sources):
-        import re
+        """Put the release this show was last watched with first."""
         if len(sources) > 1 and not self.source_select:
-            lp = control.getSetting('last_played_source') or ''
-            # remove any [HASH] blocks (e.g. [E5A85899])
-            lp = re.sub(r'\[[0-9A-Fa-f]{8,}\]', '', lp).strip()
-
-            ep = str(self.episode)
-            L = len(ep)
-
-            # 1) Precompute all offsets where exactly L digits occur in a row
-            digit_positions = [
-                i for i in range(len(lp) - L + 1)
-                if lp[i:i + L].isdigit()
-            ]
-
-            for idx, source in enumerate(sources):
-                # embed/direct-style
-                if source['type'] in ['embed', 'direct']:
-                    key = source['provider'] + " " + " ".join(map(str, source['info']))
-                    if key == lp:
-                        sources[0], sources[idx] = sources[idx], sources[0]
-                        break
-
-                # torrent-style
-                elif source['type'] in ['torrent', 'torrent (uncached)', 'cloud', 'hoster', 'local']:
-                    rel = str(source['release_title'])
-                    # strip hashes from the release title too
-                    rel = re.sub(r'\[[0-9A-Fa-f]{8,}\]', '', rel).strip()
-
-                    # 2) exact match fallback
-                    if rel == lp:
-                        sources[0], sources[idx] = sources[idx], sources[0]
-                        break
-
-                    # 3) try each digit-run position
-                    for pos in digit_positions:
-                        if rel.startswith(lp[:pos]) and rel.endswith(lp[pos + L:]):
-                            sources[0], sources[idx] = sources[idx], sources[0]
-                            idx = None
-                            break
-                    if idx is None:
-                        break
-
+            source = release_memory.find(self.mal_id, self.episode, sources)
+            if source:
+                return [source] + [s for s in sources if s is not source]
         return sources
+
+    def _remember_release(self):
+        """Remember what the user picked. Automatic picks only count while nothing is remembered."""
+        if self.is_episode and (self.source_select or not release_memory.recall(self.mal_id)):
+            release_memory.remember(self.mal_id, self.episode, self.return_data['source'], picked=self.source_select)
 
     def resolve(self, sources):
         """Optimized resolve with reduced property updates"""
@@ -182,6 +147,7 @@ class Resolver(BaseWindow):
             self.return_data = False
 
         if self.play and isinstance(self.return_data, dict):
+            self._remember_release()
             self._handle_playback()
         else:
             self.close()
@@ -472,11 +438,6 @@ class Resolver(BaseWindow):
             self.setProperty('source_type', self.sources[0]['type'])
             self.setProperty('source_size', self.sources[0]['size'])
             self.setProperty('source_seeders', str(self.sources[0].get('seeders', '')))
-
-            if self.sources[0]['type'] in ['embed', 'direct']:
-                control.setSetting('last_played_source', str(self.sources[0]['provider']) + " " + " ".join(map(str, self.sources[0]['info'])))
-            else:
-                control.setSetting('last_played_source', str(self.sources[0]['release_title']))
 
             if self.silent:
                 if self.source_select_close:

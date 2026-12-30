@@ -3,15 +3,31 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 
-from resources.lib.pages import (
-    nyaa, animetosho, nekobt, torrentio, debrid_cloudfiles, easynews,
-    animepahe, anikoto, animixplay, hianime, watchnixtoons2, localfiles,
-    animeworld, seadex, tsukihime
-)
+import importlib
+
 from resources.lib.ui import control, database, source_utils
 from resources.lib.windows.get_sources_window import GetSources
 from resources.lib.windows import sort_select
 
+
+
+class _LazyModule:
+    """A provider module that is only imported when it is used: a search of some providers only (SeaDex
+    first) doesn't load the others and their libraries (BeautifulSoup alone takes about a second)."""
+    def __init__(self, name):
+        self._name = name
+        self._module = None
+
+    def __getattr__(self, attr):
+        if self._module is None:
+            self._module = importlib.import_module(f'resources.lib.pages.{self._name}')
+        return getattr(self._module, attr)
+
+
+(nyaa, animetosho, nekobt, torrentio, debrid_cloudfiles, easynews, animepahe, anikoto, animixplay, hianime,
+ watchnixtoons2, localfiles, animeworld, seadex, tsukihime) = (_LazyModule(name) for name in (
+    'nyaa', 'animetosho', 'nekobt', 'torrentio', 'debrid_cloudfiles', 'easynews', 'animepahe', 'anikoto', 'animixplay',
+    'hianime', 'watchnixtoons2', 'localfiles', 'animeworld', 'seadex', 'tsukihime'))
 
 # (python_module, database.get cache key) — provider ids = dict keys below (insertion order)
 _TORRENT_MODULES = {
@@ -19,7 +35,7 @@ _TORRENT_MODULES = {
     'animetosho': (animetosho, 'animetosho'),
     'nekobt': (nekobt, 'nekobt'),
     'torrentio': (torrentio, 'torrentio'),
-    'seadex': (seadex, 'seadex'),
+    'seadex': (seadex, 'seadex.v3'),  # raise the version when SeaDex's sources change, so older cached lists aren't reused
     'tsukihime': (tsukihime, 'tsukihime'),
 }
 
@@ -43,12 +59,22 @@ _EMBED_MODULES = (
 )
 
 
+# A search of some providers only (SeaDex first) is followed by the full search: it waits a few seconds
+# at most. Providers that didn't answer it are left out of the full search right after it in the same
+# play, instead of waiting for them a second time.
+_ONLY_TIMEOUT = 8
+_unanswered = set()
+
+
 def getSourcesHelper(actionArgs):
     if control.getInt('general.dialog') in (5, 6):
         sources_window = Sources('get_sources_alt.xml', control.ADDON_PATH, actionArgs=actionArgs)
     else:
         sources_window = Sources('get_sources.xml', control.ADDON_PATH, actionArgs=actionArgs)
-    return sources_window.doModal()
+    sources = sources_window.doModal()
+    if actionArgs.get('only') and sources_window.canceled:
+        return None  # a search of some providers only: the caller must not go on with the others
+    return sources
 
 
 class Sources(GetSources):
@@ -78,9 +104,17 @@ class Sources(GetSources):
         self.cloud_files = []
         self.local_files = []
 
-    @staticmethod
-    def _start_worker(fn):
-        t = threading.Thread(target=fn)
+    def _start_worker(self, fn, provider):
+        """Runs a provider's search in a thread. A search that fails still counts as done: otherwise the
+        provider stays in remainingProviders and the search window waits for the whole timeout."""
+        def run():
+            try:
+                fn()
+            except Exception as e:
+                control.log(f'{provider}: search failed: {e!r}', 'warning')
+                if provider in self.remainingProviders:
+                    self.remainingProviders.remove(provider)
+        t = threading.Thread(target=run)
         t.start()
         return t
 
@@ -95,6 +129,17 @@ class Sources(GetSources):
         season = args.get('season')
         part = args.get('part')
         hints = args.get('hints')
+        # Search only these providers (SeaDex first), or all enabled ones when None
+        only = args.get('only')
+        skip = set()
+        if only is None:
+            skip = set(_unanswered)
+            _unanswered.clear()
+            if skip:
+                control.log(f'Not searched again, did not answer just now: {", ".join(sorted(skip))}', 'warning')
+
+        def wanted(provider):
+            return (only is None or provider in only) and provider not in skip
 
         self.setProperty('process_started', 'true')
 
@@ -113,39 +158,41 @@ class Sources(GetSources):
         t_args = (query, mal_id, episode, status, media_type, rescrape, season, part, hints)
 
         for provider in self.torrentProviders:
-            if debrid_on and control.getBool(f'provider.{provider}'):
-                self.threads.append(self._start_worker(partial(self._torrent_sources_worker, provider, *t_args)))
+            if debrid_on and wanted(provider) and control.getBool(f'provider.{provider}'):
+                self.threads.append(self._start_worker(partial(self._torrent_sources_worker, provider, *t_args), provider))
             else:
                 self.remainingProviders.remove(provider)
 
         for hoster in self.hosterProviders:
             spec = _HOSTER_MODULES.get(hoster)
-            if spec and spec[2]():
-                self.threads.append(self._start_worker(partial(self._hoster_sources_worker, hoster, *t_args)))
+            if spec and wanted(hoster) and spec[2]():
+                self.threads.append(self._start_worker(partial(self._hoster_sources_worker, hoster, *t_args), hoster))
             else:
                 self.remainingProviders.remove(hoster)
 
-        if common_debrids:
-            self.threads.append(self._start_worker(partial(self.user_cloud_inspection, query, mal_id, episode, season, hints)))
+        if common_debrids and only is None:
+            self.threads.append(self._start_worker(partial(self.user_cloud_inspection, query, mal_id, episode, season, hints), 'Cloud Inspection'))
         else:
             self.remainingProviders.remove('Cloud Inspection')
 
-        if control.getBool('provider.localfiles'):
-            self.threads.append(self._start_worker(partial(self.user_local_inspection, query, mal_id, episode, season, hints)))
+        if only is None and control.getBool('provider.localfiles'):
+            self.threads.append(self._start_worker(partial(self.user_local_inspection, query, mal_id, episode, season, hints), 'Local Inspection'))
         else:
             self.remainingProviders.remove('Local Inspection')
 
         for pid, mod, cache_key, skip_prefix, needs_media_type in _EMBED_MODULES:
-            if control.getBool(f'provider.{pid}'):
+            if wanted(pid) and control.getBool(f'provider.{pid}'):
                 self.threads.append(self._start_worker(partial(
                     self._embed_sources_worker,
                     pid, mod, cache_key, skip_prefix, needs_media_type,
                     mal_id, episode, media_type, rescrape,
-                )))
+                ), pid))
             else:
                 self.remainingProviders.remove(pid)
 
         timeout = 60 if rescrape else control.getInt('general.timeout')
+        if only:
+            timeout = min(timeout, _ONLY_TIMEOUT)
         start_time = time.perf_counter()
         runtime = 0
 
@@ -159,7 +206,7 @@ class Sources(GetSources):
                     control.colorstr(self.torrents_qual_len[3] + self.hosters_qual_len[3] + self.embeds_qual_len[3]),
                     control.colorstr(self.torrents_qual_len[4] + self.hosters_qual_len[4] + self.embeds_qual_len[4])
                 ))
-            control.sleep(500)
+            control.sleep(100)  # leave as soon as the last provider is done
 
             if (
                 self.canceled
@@ -171,6 +218,10 @@ class Sources(GetSources):
 
             runtime = time.perf_counter() - start_time
             self.progress = runtime / timeout * 100
+
+        if only and self.remainingProviders and not self.canceled:
+            control.log(f'No answer in {timeout} s: {", ".join(self.remainingProviders)}', 'warning')
+            _unanswered.update(self.remainingProviders)
 
         if len(self.torrentSources) + len(self.hosterSources) + len(self.embedSources) + len(self.cloud_files) + len(self.local_files) == 0:
             self.return_data = []

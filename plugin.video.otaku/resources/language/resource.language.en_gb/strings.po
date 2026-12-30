@@ -1724,7 +1724,7 @@ msgid "Enable SmartPlay"
 msgstr ""
 
 msgctxt "#30423"
-msgid "Play smarter: manually select a source once and let Smart Play auto-play the rest using that source."
+msgid "Play smarter: manually select a source once per show and let Smart Play auto-play the rest using that release. Each show keeps its own release. To change it, pick another one with Source Select."
 msgstr ""
 
 msgctxt "#30424"
@@ -2107,4 +2107,64 @@ msgstr ""
 
 msgctxt "#30557"
 msgid "The list couldn't be loaded. Please try again later."
+msgstr ""
+
+msgctxt "#30542"
+msgid "SeaDex: auto select release"
+msgstr ""
+
+msgctxt "#30543"
+msgid "Searches SeaDex first and plays its release directly, without searching the other providers. If SeaDex lists several, you choose one and the show continues with it. Shows without a SeaDex release are searched and played as usual. Use Source Select to see all sources; a release you pick there becomes the show's release, also from another provider."
+msgstr ""
+
+msgctxt "#30544"
+msgid "Select SeaDex release"
+msgstr ""
+
+msgctxt "#30545"
+msgid "Show all sources"
+msgstr ""
+
+msgctxt "#30546"
+msgid "SeaDex release could not be played"
+msgstr ""
+
+msgctxt "#30576"
+msgid "Your release for this show isn't available for this episode"
+msgstr ""
+
+msgctxt "#30622"
+msgid "No SeaDex notes for this show."
+msgstr ""
+
+msgctxt "#30623"
+msgid "Group"
+msgstr ""
+
+msgctxt "#30624"
+msgid "Release"
+msgstr ""
+
+msgctxt "#30625"
+msgid "Tags"
+msgstr ""
+
+msgctxt "#30626"
+msgid "Status"
+msgstr ""
+
+msgctxt "#30627"
+msgid "The release you pick is remembered for this show."
+msgstr ""
+
+msgctxt "#30628"
+msgid "Search all providers and choose from every source found."
+msgstr ""
+
+msgctxt "#30629"
+msgid "Cached on %s"
+msgstr ""
+
+msgctxt "#30630"
+msgid "Not cached on %s: it is downloaded first"
 msgstr ""
