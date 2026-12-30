@@ -337,6 +337,7 @@
                     <visible>String.IsEqual(Container(1000).ListItem.Property(best),true)</visible>
                     <font>font10</font>
                     <textoffsetx>12</textoffsetx>
+                    <align>center</align>
                     <aligny>center</aligny>
                     <disabledcolor>FF166534</disabledcolor>
                     <texturenofocus border="8" colordiffuse="FFDCFCE7">seadex/badge.png</texturenofocus>
@@ -350,6 +351,7 @@
                     <visible>String.IsEqual(Container(1000).ListItem.Property(best),false)</visible>
                     <font>font10</font>
                     <textoffsetx>12</textoffsetx>
+                    <align>center</align>
                     <aligny>center</aligny>
                     <disabledcolor>FF991B1B</disabledcolor>
                     <texturenofocus border="8" colordiffuse="FFFEE2E2">seadex/badge.png</texturenofocus>
@@ -363,6 +365,7 @@
                     <visible>String.IsEqual(Container(1000).ListItem.Property(dual),true)</visible>
                     <font>font10</font>
                     <textoffsetx>12</textoffsetx>
+                    <align>center</align>
                     <aligny>center</aligny>
                     <disabledcolor>FF1E40AF</disabledcolor>
                     <texturenofocus border="8" colordiffuse="FFDBEAFE">seadex/badge.png</texturenofocus>
@@ -376,6 +379,7 @@
                     <visible>!String.IsEmpty(Container(1000).ListItem.Property(tag1))</visible>
                     <font>font10</font>
                     <textoffsetx>12</textoffsetx>
+                    <align>center</align>
                     <aligny>center</aligny>
                     <disabledcolor>FF6B21A8</disabledcolor>
                     <texturenofocus border="8" colordiffuse="FFF3E8FF">seadex/badge.png</texturenofocus>
@@ -389,6 +393,7 @@
                     <visible>!String.IsEmpty(Container(1000).ListItem.Property(tag2))</visible>
                     <font>font10</font>
                     <textoffsetx>12</textoffsetx>
+                    <align>center</align>
                     <aligny>center</aligny>
                     <disabledcolor>FF6B21A8</disabledcolor>
                     <texturenofocus border="8" colordiffuse="FFF3E8FF">seadex/badge.png</texturenofocus>
@@ -402,6 +407,7 @@
                     <visible>!String.IsEmpty(Container(1000).ListItem.Property(tag3))</visible>
                     <font>font10</font>
                     <textoffsetx>12</textoffsetx>
+                    <align>center</align>
                     <aligny>center</aligny>
                     <disabledcolor>FF6B21A8</disabledcolor>
                     <texturenofocus border="8" colordiffuse="FFF3E8FF">seadex/badge.png</texturenofocus>
