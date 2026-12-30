@@ -326,6 +326,22 @@ def migrate_release_title_filters():
         control.log(f'Failed to migrate release title filters: {e}', 'warning')
 
 
+def migrate_episode_source():
+    """Users who picked an episode source keep it; everyone else gets Auto.
+
+    Reads Kodi directly: the window-property cache can still hold values from before an update.
+    """
+    try:
+        if control.settings.getBool('override.meta.api'):
+            control.setSetting('episode.source', control.settings.getString('meta.api'))
+            control.setBool('episode.source.notify', control.settings.getBool('override.meta.notify'))
+            # Last, so an interrupted run repeats
+            control.setBool('override.meta.api', False)
+            control.log('### Migrated episode source setting')
+    except Exception as e:
+        control.log(f'Failed to migrate episode source: {e}', 'warning')
+
+
 def load_settings():
     """Load settings into Kodi window properties by parsing settings.xml."""
     import xml.etree.ElementTree as ET
@@ -384,6 +400,7 @@ class Monitor(xbmc.Monitor):
 if __name__ == "__main__":
     control.log('##################  RUNNING MAINTENANCE  ######################')
     migrate_release_title_filters()
+    migrate_episode_source()
     if control.getBool('general.kodi.cache'):
         load_settings()
     control.process_context()

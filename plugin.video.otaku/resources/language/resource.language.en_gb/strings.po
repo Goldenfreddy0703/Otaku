@@ -2108,3 +2108,27 @@ msgstr ""
 msgctxt "#30557"
 msgid "The list couldn't be loaded. Please try again later."
 msgstr ""
+
+msgctxt "#30558"
+msgid "Preferred Episode Source"
+msgstr ""
+
+msgctxt "#30559"
+msgid "Where episode lists, titles and air dates come from. Auto uses the first source that has the show, starting with Simkl. If the source you pick has nothing for a show, the others are tried. Shows you already opened keep their episodes until their next refresh."
+msgstr ""
+
+msgctxt "#30560"
+msgid "Auto (Recommended)"
+msgstr ""
+
+msgctxt "#30561"
+msgid "Otaku (Combined)"
+msgstr ""
+
+msgctxt "#30562"
+msgid "AniZip"
+msgstr ""
+
+msgctxt "#30563"
+msgid "AniDB"
+msgstr ""
