@@ -431,6 +431,13 @@ def update_show_season(mal_id, season):
         cur.connection.commit()
 
 
+def set_episodes_checked(mal_id, date):
+    """Mark every stored episode of a show as refreshed on this date."""
+    with SQL(control.malSyncDB) as cur:
+        cur.execute('UPDATE episodes SET last_updated=? WHERE mal_id=?', (date, mal_id))
+        cur.connection.commit()
+
+
 def update_episode_column(mal_id, episode, column, value):
     with SQL(control.malSyncDB) as cur:
         cur.execute(
@@ -456,11 +463,17 @@ def update_episode_batch(episode_batch):
 #  Mapping & Info Lookups
 # ═══════════════════════════════════════════════════════════════════════════
 
+# The mappings DB holds ~1,900 placeholder rows (no mal_title, MAL ID from 64969 up): AniList-only shows filed
+# under invented MAL IDs. MAL has reached that range, so real new shows would inherit another show's AniList and
+# Kitsu IDs. Untitled rows below 64000 are real shows.
+_REAL_ROW = '(mal_title IS NOT NULL OR mal_id < 64000)'
+
+
 def get_mappings(anime_id, send_id, fallback=True):
     """Mappings row for an ID; MAL IDs missing from the mappings DB fall back to AniZip."""
     with SQL(control.mappingDB) as cur:
         cur.execute(
-            f'SELECT * FROM anime WHERE {send_id}=?', (anime_id,))
+            f'SELECT * FROM anime WHERE {send_id}=? AND {_REAL_ROW}', (anime_id,))
         rows = cur.fetchall()
         if rows:
             return rows[0]
@@ -470,16 +483,21 @@ def get_mappings(anime_id, send_id, fallback=True):
 
 
 def _anizip_mappings(mal_id):
-    """AniZip IDs under the mappings DB column names, or None on a failed request (so it isn't cached)."""
+    """AniZip IDs under the mappings DB column names; {} when AniZip answered without any (cached), None when
+    it didn't answer (so a failed request isn't cached)."""
     from resources.lib.indexers.anizip import ANIZIPAPI
+    from resources.lib.ui import client
     control.log(f'Mappings: MAL {mal_id} not in mappings DB, using AniZip', 'debug')
     try:
-        ids = (ANIZIPAPI().get_anime_info(mal_id) or {}).get('mappings')
+        response = client.get(f'{ANIZIPAPI().baseUrl}/mappings', params={'mal_id': mal_id})
+        if not response and response.status_code != 404:
+            return None
+        ids = (response.json() if response else {}).get('mappings')
     except Exception as e:
         control.log(f'Mappings: AniZip lookup failed for MAL {mal_id}: {e}', 'warning')
         return None
     if not ids:
-        return None
+        return {}
     mapping = {key: ids[key] for key in ('mal_id', 'anilist_id', 'kitsu_id', 'anidb_id', 'thetvdb_id', 'themoviedb_id', 'imdb_id') if ids.get(key)}
     # AniZip returns some numeric IDs as strings; the mappings DB stores them as integers
     for key in ('mal_id', 'anilist_id', 'kitsu_id', 'anidb_id', 'thetvdb_id', 'themoviedb_id'):
@@ -490,12 +508,43 @@ def _anizip_mappings(mal_id):
     return mapping
 
 
+def get_service_id(mal_id, column):
+    """AniDB or Kitsu ID ('anidb_id' or 'kitsu_id') for a MAL ID, or None.
+
+    The mappings row wins; otherwise the services are asked live (cached 24 h, also when they have no ID).
+    """
+    row = get_mappings(mal_id, 'mal_id', fallback=False)
+    if row and row.get(column):
+        return row[column]
+    return get(_live_service_id, 24, int(mal_id), column) or None
+
+
+def _live_service_id(mal_id, column):
+    """ID from AniZip, then Simkl (AniDB) or Kitsu; 0 when both answered without one, None when either
+    didn't answer (so a failed request isn't cached)."""
+    mapping = get(_anizip_mappings, 24, mal_id)
+    if mapping and mapping.get(column):
+        return mapping[column]
+    try:
+        if column == 'anidb_id':
+            from resources.lib.indexers.simkl import SIMKLAPI
+            found = SIMKLAPI().find_anidb_id(mal_id)
+        else:
+            from resources.lib.indexers.kitsu import KitsuAPI
+            found = KitsuAPI().find_kitsu_id(mal_id)
+        # A miss is only cached when AniZip answered too
+        return found or (0 if mapping is not None and found is not None else None)
+    except Exception as e:
+        control.log(f'Mappings: live {column} lookup failed for MAL {mal_id}: {e}', 'warning')
+        return None
+
+
 def get_unique_ids(anime_id, send_id):
     with SQL(control.mappingDB) as cur:
         cur.execute(
             f'SELECT mal_id, mal_dub_id, anilist_id, kitsu_id, anidb_id, '
             f'simkl_id, thetvdb_id, themoviedb_id, imdb_id, trakt_id '
-            f'FROM anime WHERE {send_id}=?', (anime_id,))
+            f'FROM anime WHERE {send_id}=? AND {_REAL_ROW}', (anime_id,))
         row = cur.fetchone()
         if not row:
             return {}
@@ -516,7 +565,7 @@ def get_unique_ids(anime_id, send_id):
 def get_mal_ids(anime_id, send_id):
     with SQL(control.mappingDB) as cur:
         cur.execute(
-            f'SELECT * FROM anime WHERE {send_id}=?', (anime_id,))
+            f'SELECT * FROM anime WHERE {send_id}=? AND {_REAL_ROW}', (anime_id,))
         return cur.fetchall() or []
 
 

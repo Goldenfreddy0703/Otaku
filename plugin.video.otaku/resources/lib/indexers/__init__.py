@@ -49,6 +49,28 @@ def process_episodes(episodes, eps_watched, dub_data=None):
     return all_results
 
 
+def stored_episodes(mal_id):
+    """The stored episodes of a show, for when no source answers. [] when there are none."""
+    episodes = database.get_episode_list(mal_id)
+    if not episodes:
+        return []
+    kodi_meta = pickle.loads(database.get_show(mal_id)['kodi_meta'])
+    dub_data = process_dub(mal_id, kodi_meta['ename']) if control.getBool('jz.dub') else None
+    return process_episodes(episodes, get_eps_watched(mal_id, kodi_meta), dub_data)
+
+
+def finish_refresh(mal_id, refreshed, stored, eps_watched, dub_data, update_time):
+    """Episode list after a refresh: the refreshed episodes plus the stored ones the source left out, in order.
+
+    A source that answers with fewer episodes than are stored must not shrink the list.
+    """
+    have = {ep['info']['episode'] for ep in refreshed}
+    kept = process_episodes([row for row in stored if row['number'] not in have], eps_watched, dub_data)
+    kept = [ep for ep in kept if not should_hide_unaired_episode(ep['info'].get('aired'))]
+    database.set_episodes_checked(mal_id, update_time)
+    return sorted(refreshed + kept, key=lambda ep: ep['info']['episode'])
+
+
 def process_dub(mal_id, ename):
     update_time = date.today().isoformat()
     if not (show_data := database.get_show_data(mal_id)) or show_data['last_updated'] != update_time:
@@ -78,6 +100,37 @@ def get_diff(episodes_0):
         last_updated = datetime.datetime.fromtimestamp(time.mktime(time.strptime(episodes_0.get('last_updated'), '%Y-%m-%d')))
     diff = (datetime.datetime.today() - last_updated).days
     return update_time, diff
+
+
+def _parse_date(value):
+    """date from 'YYYY-MM-DD' (extra text after the day is ignored), None when it isn't one."""
+    # Not strptime: it breaks in Kodi on the Pi
+    try:
+        year, month, day = str(value)[:10].split('-')
+        return date(int(year), int(month), int(day))
+    except (ValueError, TypeError):
+        return None
+
+
+def refresh_due(kodi_meta, episodes):
+    """Whether the stored episodes of a show should be fetched again.
+
+    A show is new while its first episode aired less than 14 days ago or has yet to air: then every day,
+    whatever its status. Otherwise every ``interface.check.updates`` days, and never for finished shows.
+    """
+    today = date.today()
+    checked = [d for d in (_parse_date(ep['last_updated']) for ep in episodes) if d]
+    days = (today - max(checked)).days if checked else None
+    if days is not None and days < 1:
+        return False
+    limit = control.getInt('interface.check.updates')
+    aired = [_parse_date(pickle.loads(ep['kodi_meta'])['info'].get('aired')) for ep in episodes]
+    aired = [d for d in aired if d]
+    if aired and (today - min(aired)).days < 14:
+        limit = 1
+    elif kodi_meta.get('status') in ("FINISHED", "Finished Airing"):
+        return False
+    return days is None or days >= limit
 
 
 def should_hide_unaired_episode(aired_date_str):
@@ -133,6 +186,6 @@ def update_database(mal_id, update_time, res, url, image, info, season, episode,
         database.update_episode(mal_id, season, episode, update_time, kodi_meta, filler, anidb_ep_id)
 
     if control.getBool('interface.cleantitles') and info.get('playcount') != 1:
-        parsed['info']['title'] = f'Episode {res["episode"]}'
+        parsed['info']['title'] = f'Episode {episode}'
         parsed['info']['plot'] = None
     return parsed

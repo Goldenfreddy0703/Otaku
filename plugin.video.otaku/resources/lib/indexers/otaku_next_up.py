@@ -23,11 +23,12 @@ class Otaku_Next_Up_API:
         self.baseUrl = control.MAL_API_BASE_URL
 
     def get_kitsu_id(self, mal_id):
-        meta_ids = database.get_mappings(mal_id, 'mal_id')
-        return meta_ids.get('kitsu_id')
+        return database.get_service_id(mal_id, 'kitsu_id')
 
     def get_kitsu_episode_meta(self, mal_id):
         kitsu_id = self.get_kitsu_id(mal_id)
+        if not kitsu_id:
+            return []
         url = f'{self.kitsuBaseUrl}/anime/{kitsu_id}/episodes'
 
         # Fetch first page to determine total pages

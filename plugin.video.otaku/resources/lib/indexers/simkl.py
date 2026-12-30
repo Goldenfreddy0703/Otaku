@@ -65,6 +65,8 @@ class SIMKLAPI:
         result_meta = self.get_episode_meta(mal_id)
 
         result_ep = [x for x in result_meta if x['type'] == 'episode']
+        if not result_ep:
+            return []
         # kodi_episodes = kodi_meta['episodes']
         # if kodi_episodes:
         #     control.print(f"Kodi Episodes: {kodi_episodes}, SIMKL Episodes: {len(result_ep)}")
@@ -75,27 +77,25 @@ class SIMKLAPI:
         # Parallelize episode parsing for faster processing
         all_results = utils.parallel_process(result_ep, mapfunc)
         all_results = [r for r in all_results if r is not None]
+        all_results = sorted(all_results, key=lambda x: x['info']['episode'])
 
         if control.getBool('override.meta.api') and control.getBool('override.meta.notify'):
             control.notify("SIMKL", f'{tvshowtitle} Added to Database', icon=poster)
         return all_results
 
     def append_episodes(self, mal_id, episodes, eps_watched, poster, fanart, clearart, clearlogo, tvshowtitle, dub_data=None):
-        update_time, diff = indexers.get_diff(episodes[-1])
-        if diff >= control.getInt('interface.check.updates'):
-            result_meta = self.get_episode_meta(mal_id)
-            result_ep = [x for x in result_meta if x['type'] == 'episode']
-            season = indexers.refresh_season(mal_id, episodes)
-            mapfunc2 = partial(self.parse_episode_view, mal_id=mal_id, season=season, poster=poster, fanart=fanart, clearart=clearart, clearlogo=clearlogo, eps_watched=eps_watched, update_time=update_time, tvshowtitle=tvshowtitle, dub_data=dub_data, filler_data=None, episodes=episodes)
-            # Parallelize episode parsing
-            all_results = utils.parallel_process(result_ep, mapfunc2)
-            all_results = [r for r in all_results if r is not None]
-            if control.getBool('override.meta.api') and control.getBool('override.meta.notify'):
-                control.notify("SIMKL Appended", f'{tvshowtitle} Appended to Database', icon=poster)
-        else:
-            mapfunc1 = partial(indexers.parse_episodes, eps_watched=eps_watched, dub_data=dub_data)
-            # Parallelize episode parsing
-            all_results = utils.parallel_process(episodes, mapfunc1)
+        update_time = datetime.date.today().isoformat()
+        result_meta = self.get_episode_meta(mal_id)
+        result_ep = [x for x in result_meta if x['type'] == 'episode']
+        if not result_ep:
+            return []
+        season = indexers.refresh_season(mal_id, episodes)
+        mapfunc2 = partial(self.parse_episode_view, mal_id=mal_id, season=season, poster=poster, fanart=fanart, clearart=clearart, clearlogo=clearlogo, eps_watched=eps_watched, update_time=update_time, tvshowtitle=tvshowtitle, dub_data=dub_data, filler_data=None, episodes=episodes)
+        # Parallelize episode parsing
+        all_results = utils.parallel_process(result_ep, mapfunc2)
+        all_results = indexers.finish_refresh(mal_id, [r for r in all_results if r is not None], episodes, eps_watched, dub_data, update_time)
+        if control.getBool('override.meta.api') and control.getBool('override.meta.notify'):
+            control.notify("SIMKL Appended", f'{tvshowtitle} Appended to Database', icon=poster)
         return all_results
 
     def get_episodes(self, mal_id, show_meta):
@@ -116,7 +116,7 @@ class SIMKLAPI:
         episodes = database.get_episode_list(mal_id)
         dub_data = indexers.process_dub(mal_id, kodi_meta['ename']) if control.getBool('jz.dub') else None
         if episodes:
-            if kodi_meta['status'] not in ["FINISHED", "Finished Airing"]:
+            if indexers.refresh_due(kodi_meta, episodes):
                 return self.append_episodes(mal_id, episodes, eps_watched, poster, fanart, clearart, clearlogo, tvshowtitle, dub_data)
             return indexers.process_episodes(episodes, eps_watched, dub_data)
         if kodi_meta['episodes'] is None or kodi_meta['episodes'] > 99:
@@ -129,7 +129,8 @@ class SIMKLAPI:
     def get_anime_info(self, mal_id):
         show_ids = database.get_show(mal_id)
         if not (simkl_id := show_ids['simkl_id']):
-            simkl_id = self.get_id('mal', mal_id)
+            if not (simkl_id := self.get_id('mal', mal_id)):
+                return {}
             database.add_mapping_id(mal_id, 'simkl_id', simkl_id)
 
         params = {
@@ -146,7 +147,8 @@ class SIMKLAPI:
         simkl_id = show_ids['simkl_id']
         if not simkl_id:
             mal_id = show_ids['mal_id']
-            simkl_id = self.get_id('mal', mal_id)
+            if not (simkl_id := self.get_id('mal', mal_id)):
+                return []
             database.add_mapping_id(mal_id, 'simkl_id', simkl_id)
         params = {
             'extended': 'full',
@@ -155,7 +157,7 @@ class SIMKLAPI:
         response = client.get(f'{self.baseUrl}/anime/episodes/{simkl_id}', params=params)
         if response:
             return response.json()
-        return {}
+        return []
 
     def get_id(self, send_id, anime_id):
         params = {
@@ -163,11 +165,32 @@ class SIMKLAPI:
             "client_id": self.ClientID,
         }
         response = client.get(f'{self.baseUrl}/search/id', params=params)
-        if response:
-            r = response.json()
-            if r:
-                anime_id = r[0]['ids']['simkl']
-                return anime_id
+        if not response and response.status_code != 404:
+            return None
+        r = response.json() if response else []
+        # 0 when Simkl has no such show, None when it didn't answer
+        return r[0]['ids']['simkl'] if r else 0
+
+    def find_anidb_id(self, mal_id):
+        """AniDB ID for a MAL ID; 0 when Simkl has none, None when it didn't answer."""
+        show = database.get_show(mal_id)
+        simkl_id = show['simkl_id'] if show else None
+        if not simkl_id:
+            simkl_id = self.get_id('mal', mal_id)
+            if not simkl_id:
+                return simkl_id
+        params = {
+            'extended': 'full',
+            'client_id': self.ClientID
+        }
+        response = client.get(f"{self.baseUrl}/anime/{simkl_id}", params=params)
+        if not response and response.status_code != 404:
+            return None
+        ids = response.json().get('ids', {}) if response else {}
+        # Reject an entry that names another show
+        if ids.get('mal') and str(ids['mal']) != str(mal_id):
+            return 0
+        return int(ids.get('anidb') or 0)
 
     def get_mapping_ids_from_simkl(self, anime_id, send_id):
         # Query local database for all available IDs
@@ -176,6 +199,8 @@ class SIMKLAPI:
             return meta_ids  # Return the full mapping dictionary
         # Fallback to SIMKL API if not found
         simkl_id = self.get_id(send_id, anime_id)
+        if not simkl_id:
+            return {}
         params = {
             'extended': 'full',
             'client_id': self.ClientID

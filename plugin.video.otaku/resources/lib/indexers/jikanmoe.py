@@ -70,10 +70,9 @@ class JikanAPI:
                 page_response = client.get(url, params=params)
                 if page_response:
                     return page_response.json()['data']
-                return []
             except Exception as e:
                 control.log(f"Jikan: Failed to fetch page {page_num}: {str(e)}")
-                return []
+            return None
 
         # Split remaining pages into batches of 3 to respect rate limit
         page_numbers = list(range(2, last_page + 1))
@@ -89,6 +88,8 @@ class JikanAPI:
             all_page_results.extend(batch_results)
 
         # Combine all results
+        if None in all_page_results:
+            return []  # an incomplete list would be stored as the whole one
         for page_data in all_page_results:
             res_data.extend(page_data)
 
@@ -104,7 +105,7 @@ class JikanAPI:
         url = f"{mal_id}/{episode}"
         title = res.get('title')
         if not title:
-            title = res["episode"]
+            title = f'Episode {episode}'
         image = res['images']['jpg']['image_url'] if res.get('images') else poster
         info = {
             'UniqueIDs': {
@@ -148,6 +149,8 @@ class JikanAPI:
         season = utils.resolve_season(title_list, mal_id)[0]
 
         result_ep = self.get_episode_meta(mal_id)
+        if not result_ep:
+            return []
         # kodi_episodes = kodi_meta['episodes']
         # if kodi_episodes:
         #     control.print(f"Kodi Episodes: {kodi_episodes}, Jikan Episodes: {len(result_ep)}")
@@ -165,20 +168,17 @@ class JikanAPI:
         return all_results
 
     def append_episodes(self, mal_id, episodes, eps_watched, poster, fanart, clearart, clearlogo, tvshowtitle, filler_data=None, dub_data=None):
-        update_time, diff = indexers.get_diff(episodes[-1])
-        if diff > control.getInt('interface.check.updates'):
-            result = self.get_episode_meta(mal_id)
-            season = indexers.refresh_season(mal_id, episodes)
-            mapfunc2 = partial(self.parse_episode_view, mal_id=mal_id, season=season, poster=poster, fanart=fanart, clearart=clearart, clearlogo=clearlogo, eps_watched=eps_watched, update_time=update_time, tvshowtitle=tvshowtitle, dub_data=dub_data, filler_data=filler_data, episodes=episodes)
-            # Parallelize episode parsing
-            all_results = utils.parallel_process(result, mapfunc2)
-            all_results = [r for r in all_results if r is not None]
-            if control.getBool('override.meta.api') and control.getBool('override.meta.notify'):
-                control.notify("Jikanmoe", f'{tvshowtitle} Appended to Database', icon=poster)
-        else:
-            mapfunc1 = partial(indexers.parse_episodes, eps_watched=eps_watched, dub_data=dub_data)
-            # Parallelize episode parsing
-            all_results = utils.parallel_process(episodes, mapfunc1)
+        update_time = datetime.date.today().isoformat()
+        result = self.get_episode_meta(mal_id)
+        if not result:
+            return []
+        season = indexers.refresh_season(mal_id, episodes)
+        mapfunc2 = partial(self.parse_episode_view, mal_id=mal_id, season=season, poster=poster, fanart=fanart, clearart=clearart, clearlogo=clearlogo, eps_watched=eps_watched, update_time=update_time, tvshowtitle=tvshowtitle, dub_data=dub_data, filler_data=filler_data, episodes=episodes)
+        # Parallelize episode parsing
+        all_results = utils.parallel_process(result, mapfunc2)
+        all_results = indexers.finish_refresh(mal_id, [r for r in all_results if r is not None], episodes, eps_watched, dub_data, update_time)
+        if control.getBool('override.meta.api') and control.getBool('override.meta.notify'):
+            control.notify("Jikanmoe", f'{tvshowtitle} Appended to Database', icon=poster)
         return all_results
 
     def get_episodes(self, mal_id, show_meta):
@@ -199,7 +199,7 @@ class JikanAPI:
         episodes = database.get_episode_list(mal_id)
         dub_data = indexers.process_dub(mal_id, kodi_meta['ename']) if control.getBool('jz.dub') else None
         if episodes:
-            if kodi_meta['status'] not in ["FINISHED", "Finished Airing"]:
+            if indexers.refresh_due(kodi_meta, episodes):
                 from resources.lib.endpoints import anime_filler
                 filler_data = anime_filler.get_data(kodi_meta['ename'])
                 return self.append_episodes(mal_id, episodes, eps_watched, poster, fanart, clearart, clearlogo, tvshowtitle, filler_data, dub_data)

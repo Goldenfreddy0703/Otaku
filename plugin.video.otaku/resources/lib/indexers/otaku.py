@@ -26,11 +26,12 @@ class OtakuAPI:
         self.kitsuBaseUrl = "https://kitsu.io/api/edge"
 
     def get_kitsu_id(self, mal_id):
-        meta_ids = database.get_mappings(mal_id, 'mal_id')
-        return meta_ids.get('kitsu_id')
+        return database.get_service_id(mal_id, 'kitsu_id')
 
     def get_kitsu_episode_meta(self, mal_id):
         kitsu_id = self.get_kitsu_id(mal_id)
+        if not kitsu_id:
+            return []
         url = f'{self.kitsuBaseUrl}/anime/{kitsu_id}/episodes'
 
         # Fetch first page to determine total pages
@@ -102,48 +103,14 @@ class OtakuAPI:
         return episodes
 
     def get_anidb_id(self, mal_id):
-        meta_ids = database.get_mappings(mal_id, 'mal_id')
-        return meta_ids.get('anidb_id')
+        return database.get_service_id(mal_id, 'anidb_id')
 
     def get_anidb_episode_meta(self, mal_id):
         from resources.lib.indexers.anidb import ANIDBAPI
         anidb_id = self.get_anidb_id(mal_id)
-        response = ANIDBAPI().get_anime(anidb_id)
-        episodes = []
-        if response:
-            import xml.etree.ElementTree as ET
-            from resources.lib.ui import scores
-            root = ET.fromstring(response.text)
-            if root.tag != 'error':
-                control.safe_call(scores.store_anidb, mal_id, *ANIDBAPI.parse_ratings(root), log_msg='AniDB score cache failed')
-            for ep in root.findall('.//episode'):
-                epno_text = ep.find('epno').text
-                if epno_text is None:
-                    continue
-                try:
-                    episode_num = int(epno_text)
-                except ValueError:
-                    continue
-                title_elem = ep.find("title[@{http://www.w3.org/XML/1998/namespace}lang='en']")
-                title_val = title_elem.text if title_elem is not None else f"Episode {episode_num}"
-                rating_elem = ep.find('rating')
-                if rating_elem is not None:
-                    rating_val = rating_elem.text
-                    votes_val = rating_elem.get('votes')
-                else:
-                    rating_val = None
-                    votes_val = None
-                episodes.append({
-                    'type': 'episode',
-                    'episode': episode_num,
-                    'anidb_id': ep.get('id'),
-                    'title': title_val,
-                    'airdate': ep.find('airdate').text if ep.find('airdate') is not None else '',
-                    'summary': ep.find('summary').text if ep.find('summary') is not None else '',
-                    'rating': rating_val,
-                    'votes': votes_val,
-                })
-        return episodes
+        if not anidb_id:
+            return []
+        return (ANIDBAPI().get_episode_meta(mal_id, anidb_id) or {}).get('episodes', [])
 
     def get_simkl_id(self, mal_id):
         show_ids = database.get_show(mal_id)
@@ -162,6 +129,8 @@ class OtakuAPI:
 
     def get_simkl_episode_meta(self, mal_id):
         simkl_id = self.get_simkl_id(mal_id)
+        if not simkl_id:
+            return []
         params = {
             'extended': 'full',
             'client_id': self.simklClientID
@@ -199,10 +168,9 @@ class OtakuAPI:
                 page_response = client.get(url, params=params)
                 if page_response:
                     return page_response.json()['data']
-                return []
             except Exception as e:
                 control.log(f"Jikan: Failed to fetch page {page_num}: {str(e)}")
-                return []
+            return None
 
         # Split remaining pages into batches of 3 to respect rate limit
         page_numbers = list(range(2, last_page + 1))
@@ -218,6 +186,8 @@ class OtakuAPI:
             all_page_results.extend(batch_results)
 
         # Combine all results
+        if None in all_page_results:
+            return []  # an incomplete list would be stored as the whole one
         for page_data in all_page_results:
             res_data.extend(page_data)
 
@@ -356,15 +326,8 @@ class OtakuAPI:
         parsed = indexers.update_database(mal_id, update_time, res, url, image, info, season, episode, episodes, title, fanart, poster, clearart, clearlogo, dub_data, filler)
         return parsed
 
-    def process_episode_view(self, mal_id, poster, fanart, clearart, clearlogo, eps_watched, tvshowtitle, dub_data, filler_data):
-        update_time = datetime.date.today().isoformat()
-        result = self.get_anime_info(mal_id)
-        if not result:
-            return []
-
-        title_list = [name['title'] for name in result['titles']]
-        season = utils.resolve_season(title_list, mal_id)[0]
-
+    def get_base_episodes(self, mal_id):
+        """The episode list to parse and the metadata of all five providers, as (base_ep_list, meta_cache)."""
         # Fetch all episode meta from all providers in parallel using ThreadPoolExecutor
         import concurrent.futures
         meta_cache = {}
@@ -424,9 +387,22 @@ class OtakuAPI:
 
         control.log(f"Episode metadata fetched - AniDB: {len(meta_cache.get('anidb', []))}, SIMKL: {len(meta_cache.get('simkl', []))}, Jikan: {len(meta_cache.get('jikan', []))}, AniZip: {len(meta_cache.get('anizip', []))}, Kitsu: {len(meta_cache.get('kitsu', []))}")
 
-        # Use AniDB as base, fallback to Simkl, then Jikan
-        base_ep_list = meta_cache.get('anidb') or meta_cache.get('simkl') or meta_cache.get('jikan', [])
+        # Use AniDB as base, fallback to Simkl, then Jikan, plus Jikan episodes the base list lacks
+        base_ep_list = list(meta_cache.get('anidb') or meta_cache.get('simkl') or meta_cache.get('jikan', []))
+        known = {str(ep.get('episode', ep.get('mal_id'))) for ep in base_ep_list}
+        base_ep_list += [ep for ep in meta_cache.get('jikan', []) if str(ep.get('mal_id')) not in known]
+        return base_ep_list, meta_cache
 
+    def process_episode_view(self, mal_id, poster, fanart, clearart, clearlogo, eps_watched, tvshowtitle, dub_data, filler_data):
+        update_time = datetime.date.today().isoformat()
+        result = self.get_anime_info(mal_id)
+        if not result:
+            return []
+
+        title_list = [name['title'] for name in result['titles']]
+        season = utils.resolve_season(title_list, mal_id)[0]
+
+        base_ep_list, meta_cache = self.get_base_episodes(mal_id)
         if not base_ep_list:
             control.log(f"No episode metadata found for MAL ID: {mal_id}")
             return []
@@ -442,18 +418,16 @@ class OtakuAPI:
         return all_results
 
     def append_episodes(self, mal_id, episodes, eps_watched, poster, fanart, clearart, clearlogo, tvshowtitle, filler_data=None, dub_data=None):
-        update_time, diff = indexers.get_diff(episodes[-1])
-        if diff > control.getInt('interface.check.updates'):
-            result = self.get_episode_meta(mal_id)
-            season = indexers.refresh_season(mal_id, episodes)
-            mapfunc2 = partial(self.parse_episode_view, mal_id=mal_id, season=season, poster=poster, fanart=fanart, clearart=clearart, clearlogo=clearlogo, eps_watched=eps_watched, update_time=update_time, tvshowtitle=tvshowtitle, dub_data=dub_data, filler_data=filler_data, episodes=episodes)
-            # Parallelize episode parsing
-            all_results = utils.parallel_process(result, mapfunc2)
-            all_results = [r for r in all_results if r is not None]
-        else:
-            mapfunc1 = partial(indexers.parse_episodes, eps_watched=eps_watched, dub_data=dub_data)
-            # Parallelize episode parsing
-            all_results = utils.parallel_process(episodes, mapfunc1)
+        update_time = datetime.date.today().isoformat()
+        base_ep_list, meta_cache = self.get_base_episodes(mal_id)
+        if not base_ep_list:
+            return []
+        season = indexers.refresh_season(mal_id, episodes)
+        mapfunc2 = partial(self.parse_episode_view, mal_id=mal_id, season=season, poster=poster, fanart=fanart, clearart=clearart, clearlogo=clearlogo, eps_watched=eps_watched, update_time=update_time, tvshowtitle=tvshowtitle, dub_data=dub_data, filler_data=filler_data, episodes=episodes, meta_cache=meta_cache)
+        # Parallelize episode parsing
+        all_results = utils.parallel_process(base_ep_list, mapfunc2)
+        all_results = [r for r in all_results if r is not None]
+        all_results = indexers.finish_refresh(mal_id, all_results, episodes, eps_watched, dub_data, update_time)
         return all_results
 
     def get_episodes(self, mal_id, show_meta):
@@ -474,7 +448,7 @@ class OtakuAPI:
         episodes = database.get_episode_list(mal_id)
         dub_data = indexers.process_dub(mal_id, kodi_meta['ename']) if control.getBool('jz.dub') else None
         if episodes:
-            if kodi_meta['status'] not in ["FINISHED", "Finished Airing"]:
+            if indexers.refresh_due(kodi_meta, episodes):
                 from resources.lib.endpoints import anime_filler
                 filler_data = anime_filler.get_data(kodi_meta['ename'])
                 return self.append_episodes(mal_id, episodes, eps_watched, poster, fanart, clearart, clearlogo, tvshowtitle, filler_data, dub_data)

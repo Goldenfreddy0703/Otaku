@@ -14,11 +14,24 @@ class KitsuAPI:
         self.baseUrl = "https://kitsu.io/api/edge"
 
     def get_kitsu_id(self, mal_id):
-        meta_ids = database.get_mappings(mal_id, 'mal_id')
-        return meta_ids.get('kitsu_id')
+        return database.get_service_id(mal_id, 'kitsu_id')
 
-    def get_anime_info(self, mal_id):
-        kitsu_id = self.get_kitsu_id(mal_id)
+    def find_kitsu_id(self, mal_id):
+        """Kitsu ID for a MAL ID; 0 when Kitsu has none, None when it didn't answer."""
+        params = {
+            'filter[externalSite]': 'myanimelist/anime',
+            'filter[externalId]': mal_id,
+            'include': 'item',
+            'fields[anime]': 'slug'
+        }
+        response = client.get(f'{self.baseUrl}/mappings', params=params)
+        if not response and response.status_code != 404:
+            return None
+        data = response.json().get('data') if response else None
+        item = data[0]['relationships']['item']['data'] if data else None
+        return int(item['id']) if item and item['type'] == 'anime' else 0
+
+    def get_anime_info(self, kitsu_id):
         response = client.get(f'{self.baseUrl}/anime/{kitsu_id}')
         if response:
             return response.json()['data']
@@ -51,7 +64,7 @@ class KitsuAPI:
         kodi_meta = pickle.loads(database.get_show(mal_id)['kodi_meta'])
         episode = res['attributes']['number']
         url = f"{mal_id}/{episode}"
-        title = res['attributes'].get('canonicalTitle', f'Episode {episode}')
+        title = res['attributes'].get('canonicalTitle') or f'Episode {episode}'
         image = res['attributes']['thumbnail']['original'] if res['attributes'].get('thumbnail') else poster
         info = {
             'UniqueIDs': {
@@ -89,7 +102,7 @@ class KitsuAPI:
             return []
 
         update_time = datetime.date.today().isoformat()
-        result = self.get_anime_info(mal_id)
+        result = self.get_anime_info(kitsu_id)
         if not result:
             return []
 
@@ -97,6 +110,8 @@ class KitsuAPI:
         season = utils.resolve_season(title_list, mal_id)[0]
 
         result_ep = self.get_episode_meta(kitsu_id)
+        if not result_ep:
+            return []
         # kodi_episodes = kodi_meta['episodes']
         # if kodi_episodes:
         #     control.print(f"Kodi Episodes: {kodi_episodes}, Kitsu Episodes: {len(result_ep)}")
@@ -118,27 +133,20 @@ class KitsuAPI:
         if not kitsu_id:
             return []
 
-        update_time, diff = indexers.get_diff(episodes[-1])
-        if diff > control.getInt('interface.check.updates'):
-            result = self.get_episode_meta(kitsu_id)
-            season = indexers.refresh_season(mal_id, episodes)
-            mapfunc2 = partial(self.parse_episode_view, mal_id=mal_id, season=season, poster=poster, fanart=fanart, clearart=clearart, clearlogo=clearlogo, eps_watched=eps_watched, update_time=update_time, tvshowtitle=tvshowtitle, dub_data=dub_data, filler_data=filler_data, episodes=episodes)
-            # Parallelize episode parsing
-            all_results = utils.parallel_process(result, mapfunc2)
-            all_results = [r for r in all_results if r is not None]
-            if control.getBool('override.meta.api') and control.getBool('override.meta.notify'):
-                control.notify("Kitsu", f'{tvshowtitle} Appended to Database', icon=poster)
-        else:
-            mapfunc1 = partial(indexers.parse_episodes, eps_watched=eps_watched, dub_data=dub_data)
-            # Parallelize episode parsing
-            all_results = utils.parallel_process(episodes, mapfunc1)
+        update_time = datetime.date.today().isoformat()
+        result = self.get_episode_meta(kitsu_id)
+        if not result:
+            return []
+        season = indexers.refresh_season(mal_id, episodes)
+        mapfunc2 = partial(self.parse_episode_view, mal_id=mal_id, season=season, poster=poster, fanart=fanart, clearart=clearart, clearlogo=clearlogo, eps_watched=eps_watched, update_time=update_time, tvshowtitle=tvshowtitle, dub_data=dub_data, filler_data=filler_data, episodes=episodes)
+        # Parallelize episode parsing
+        all_results = utils.parallel_process(result, mapfunc2)
+        all_results = indexers.finish_refresh(mal_id, [r for r in all_results if r is not None], episodes, eps_watched, dub_data, update_time)
+        if control.getBool('override.meta.api') and control.getBool('override.meta.notify'):
+            control.notify("Kitsu", f'{tvshowtitle} Appended to Database', icon=poster)
         return all_results
 
     def get_episodes(self, mal_id, show_meta):
-        kitsu_id = self.get_kitsu_id(mal_id)
-        if not kitsu_id:
-            return []
-
         kodi_meta = pickle.loads(database.get_show(mal_id)['kodi_meta'])
         kodi_meta.update(pickle.loads(show_meta['art']))
         fanart = kodi_meta.get('fanart')
@@ -156,7 +164,7 @@ class KitsuAPI:
         episodes = database.get_episode_list(mal_id)
         dub_data = indexers.process_dub(mal_id, kodi_meta['ename']) if control.getBool('jz.dub') else None
         if episodes:
-            if kodi_meta['status'] not in ["FINISHED", "Finished Airing"]:
+            if indexers.refresh_due(kodi_meta, episodes):
                 from resources.lib.endpoints import anime_filler
                 filler_data = anime_filler.get_data(kodi_meta['ename'])
                 return self.append_episodes(mal_id, episodes, eps_watched, poster, fanart, clearart, clearlogo, tvshowtitle, filler_data, dub_data)

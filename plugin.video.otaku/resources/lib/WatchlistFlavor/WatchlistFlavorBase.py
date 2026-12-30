@@ -505,7 +505,7 @@ class WatchlistFlavorBase:
         }
         response = client.get('https://find-my-anime.dtimur.de/api', params=params)
         res = response.json() if response else []
-        flavor_id = res[0]['providerMapping'][mapping] if res else None
+        flavor_id = res[0]['providerMapping'].get(mapping) if res else None
         database.add_mapping_id(mal_id, flavor, flavor_id)
         return flavor_id
 

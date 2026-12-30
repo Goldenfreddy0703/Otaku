@@ -706,19 +706,11 @@ class KitsuWLF(WatchlistFlavorBase):
             return kitsu_id
         kitsu_id = self._clean_kitsu_id((database.get_mappings(mal_id, 'mal_id') or {}).get('kitsu_id'))
         if not kitsu_id:
-            params = {
-                'filter[externalSite]': 'myanimelist/anime',
-                'filter[externalId]': mal_id,
-                'include': 'item',
-                'fields[anime]': 'slug'  # only the ID is needed, so skip the full anime record
-            }
-            r = client.get(f'{self._URL}/edge/mappings', headers=self.__headers(), params=params)
+            from resources.lib.indexers.kitsu import KitsuAPI
             try:
-                data = (r.json() if r else {}).get('data') or []
-                item = data[0]['relationships']['item']['data'] if data else {}
-                if item.get('type') == 'anime':
-                    kitsu_id = self._clean_kitsu_id(item.get('id'))
-            except (ValueError, KeyError, TypeError, AttributeError):
+                kitsu_id = self._clean_kitsu_id(KitsuAPI().find_kitsu_id(mal_id))
+            except Exception as e:
+                control.log(f'Kitsu: ID lookup failed for MAL {mal_id}: {e}', level='warning')
                 kitsu_id = None
         if kitsu_id:
             database.add_mapping_id(mal_id, 'kitsu_id', kitsu_id)
